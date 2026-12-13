@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react'
 import {
+  Ban,
   Check,
   CheckCircle2,
   Clapperboard,
   Clock,
   Copy,
   Crown,
-  Flame,
+  Film,
   LogOut,
-  ShieldBan,
+  PartyPopper,
+  Sparkles,
   Users,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -20,16 +22,23 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
-import { Separator } from '@/components/ui/separator'
-import { GROUP_VIBE_MAP } from '@/features/room/constants'
+import { Progress } from '@/components/ui/progress'
+import { GROUP_VIBE_MAP, MOOD_TAG_MAP } from '@/features/room/constants'
+import { MOOD_TAG_ICONS } from '@/features/room/mood-icons'
+import { YourVibeCard } from '@/features/room/YourVibeCard'
 import { buildInviteLink } from '@/lib/room-store'
 import { cn } from '@/lib/utils'
-import type { ParticipantStatus, RoomSession } from '@/types/room'
+import {
+  getParticipantStatus,
+  type ParticipantInput,
+  type RoomSession,
+} from '@/types/room'
 
 interface LiveLobbyScreenProps {
   room: RoomSession
   currentParticipantId: string
-  onToggleStatus: (nextStatus: ParticipantStatus) => void
+  onLockInVibe: (input: Omit<ParticipantInput, 'lockedAt'>) => void
+  onUnlockVibe: () => void
   onLeaveRoom: () => void
 }
 
@@ -62,7 +71,8 @@ async function copyTextToClipboard(value: string): Promise<boolean> {
 export function LiveLobbyScreen({
   room,
   currentParticipantId,
-  onToggleStatus,
+  onLockInVibe,
+  onUnlockVibe,
   onLeaveRoom,
 }: LiveLobbyScreenProps) {
   const [copied, setCopied] = useState(false)
@@ -71,10 +81,13 @@ export function LiveLobbyScreen({
   const currentParticipant = room.participants.find(
     (participant) => participant.id === currentParticipantId,
   )
-  const readyCount = room.participants.filter(
-    (participant) => participant.status === 'ready',
+  const lockedCount = room.participants.filter(
+    (participant) => getParticipantStatus(participant) === 'ready',
   ).length
   const totalCount = room.participants.length
+  const progressPercent =
+    totalCount > 0 ? Math.round((lockedCount / totalCount) * 100) : 0
+  const allLockedIn = totalCount > 0 && lockedCount === totalCount
 
   useEffect(() => {
     if (!copied) return undefined
@@ -89,8 +102,6 @@ export function LiveLobbyScreen({
       setCopied(true)
     }
   }
-
-  const isReady = currentParticipant?.status === 'ready'
 
   return (
     <div className="space-y-5">
@@ -115,7 +126,7 @@ export function LiveLobbyScreen({
           variant="ghost"
           size="sm"
           onClick={onLeaveRoom}
-          className="text-muted-foreground hover:text-foreground"
+          className="min-h-[44px] px-3 text-muted-foreground hover:text-foreground"
         >
           <LogOut className="size-3.5" />
           Leave
@@ -140,10 +151,10 @@ export function LiveLobbyScreen({
         </CardHeader>
 
         <CardContent className="space-y-4">
-          <div className="flex flex-col items-center justify-center rounded-xl border border-white/10 bg-background/60 px-4 py-5 text-center">
+          <div className="flex flex-col items-center justify-center rounded-xl border border-white/10 bg-background/60 px-4 py-4 text-center">
             <div
               data-testid="room-code"
-              className="font-mono text-4xl font-bold tracking-[0.3em] text-foreground pl-[0.3em] select-all"
+              className="pl-[0.3em] font-mono text-4xl font-bold tracking-[0.3em] text-foreground select-all"
             >
               {room.code}
             </div>
@@ -158,7 +169,7 @@ export function LiveLobbyScreen({
             size="lg"
             onClick={handleCopyInvite}
             className={cn(
-              'h-11 w-full font-semibold transition-all',
+              'min-h-[44px] w-full font-semibold transition-all',
               copied &&
                 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/20',
             )}
@@ -178,6 +189,45 @@ export function LiveLobbyScreen({
         </CardContent>
       </Card>
 
+      {currentParticipant && (
+        <YourVibeCard
+          lockedInput={currentParticipant.input}
+          onLockIn={onLockInVibe}
+          onUnlock={onUnlockVibe}
+        />
+      )}
+
+      {allLockedIn && (
+        <Card className="border-emerald-500/35 bg-gradient-to-br from-emerald-500/15 via-card/90 to-primary/10 shadow-xl shadow-black/40">
+          <CardContent className="space-y-3 pt-4">
+            <div className="flex items-start gap-3">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-emerald-400/35 bg-emerald-500/20 text-emerald-300">
+                <PartyPopper className="size-4" />
+              </span>
+              <div className="space-y-0.5">
+                <h2 className="text-sm font-semibold text-foreground">
+                  Everyone is locked in
+                </h2>
+                <p className="text-xs text-muted-foreground">
+                  All {totalCount} {totalCount === 1 ? 'person has' : 'people have'}{' '}
+                  shared their moods and vetoes.
+                </p>
+              </div>
+            </div>
+
+            <Button
+              type="button"
+              disabled
+              size="lg"
+              className="min-h-[44px] w-full font-semibold"
+            >
+              <Sparkles className="size-4" />
+              Reveal movies (coming next milestone)
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
       <Card className="border-white/10 bg-card/85 backdrop-blur-xl">
         <CardHeader className="pb-2">
           <div className="flex items-center justify-between gap-2">
@@ -186,168 +236,144 @@ export function LiveLobbyScreen({
               Who&apos;s In
             </CardTitle>
             <Badge variant="secondary" className="font-mono text-xs">
-              {readyCount}/{totalCount} Ready
+              {lockedCount} of {totalCount} locked in
             </Badge>
           </div>
           <CardDescription>
-            Share the invite link so others can join — status updates in real time.
+            Share the invite link so others can join — vibes sync live as people lock in.
           </CardDescription>
         </CardHeader>
 
-        <CardContent className="space-y-3">
-          <ul className="space-y-2" aria-label="Room participants">
+        <CardContent className="space-y-4">
+          <div className="space-y-1.5">
+            <Progress
+              value={progressPercent}
+              aria-label="Group lock-in progress"
+              className="h-2 bg-white/10"
+            />
+          </div>
+
+          <ul className="space-y-2.5" aria-label="Room participants">
             {room.participants.map((participant) => {
               const isSelf = participant.id === currentParticipantId
-              const participantReady = participant.status === 'ready'
+              const status = getParticipantStatus(participant)
+              const participantReady = status === 'ready'
               const initial = participant.nickname.charAt(0).toUpperCase() || '?'
+              const locked = participant.input
 
               return (
                 <li
                   key={participant.id}
                   className={cn(
-                    'flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 transition-colors',
+                    'space-y-2.5 rounded-xl border px-3 py-3 transition-colors',
                     isSelf
                       ? 'border-primary/35 bg-primary/8'
                       : 'border-white/8 bg-background/45',
                   )}
                 >
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <span
-                      className={cn(
-                        'flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
-                        participantReady
-                          ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40'
-                          : 'bg-white/10 text-foreground ring-1 ring-white/15',
-                      )}
-                    >
-                      {initial}
-                    </span>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span
+                        className={cn(
+                          'flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
+                          participantReady
+                            ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40'
+                            : 'bg-white/10 text-foreground ring-1 ring-white/15',
+                        )}
+                      >
+                        {initial}
+                      </span>
 
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                         <span className="truncate text-sm font-medium text-foreground">
                           {participant.nickname}
                         </span>
                         {isSelf && (
-                          <span className="text-[11px] font-medium text-muted-foreground">
-                            (You)
-                          </span>
+                          <Badge
+                            variant="outline"
+                            className="border-primary/40 bg-primary/10 px-1.5 text-[10px] text-primary"
+                          >
+                            You
+                          </Badge>
                         )}
                         {participant.isHost && (
-                          <Crown
-                            className="size-3.5 shrink-0 text-amber-400"
-                            aria-label="Room host"
-                          />
+                          <Badge
+                            variant="outline"
+                            className="gap-1 border-amber-500/35 bg-amber-500/10 px-1.5 text-[10px] text-amber-300"
+                          >
+                            <Crown className="size-2.5" />
+                            Host
+                          </Badge>
                         )}
                       </div>
                     </div>
+
+                    <Badge
+                      variant="outline"
+                      className={cn(
+                        'shrink-0 gap-1 border px-2.5 py-0.5 text-[11px] font-medium',
+                        participantReady
+                          ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-300'
+                          : 'border-amber-500/30 bg-amber-500/10 text-amber-300',
+                      )}
+                    >
+                      {participantReady ? (
+                        <>
+                          <CheckCircle2 className="size-3" />
+                          Ready
+                        </>
+                      ) : (
+                        <>
+                          <Clock className="size-3" />
+                          Waiting
+                        </>
+                      )}
+                    </Badge>
                   </div>
 
-                  <Badge
-                    variant="outline"
-                    className={cn(
-                      'shrink-0 gap-1 border px-2.5 py-0.5 text-[11px] font-medium',
-                      participantReady
-                        ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-300'
-                        : 'border-amber-500/30 bg-amber-500/10 text-amber-300',
-                    )}
-                  >
-                    {participantReady ? (
-                      <>
-                        <CheckCircle2 className="size-3" />
-                        Ready
-                      </>
-                    ) : (
-                      <>
-                        <Clock className="size-3" />
-                        Waiting
-                      </>
-                    )}
-                  </Badge>
+                  {locked && (
+                    <div className="space-y-2 border-t border-white/8 pt-2">
+                      <div className="flex flex-wrap gap-1.5">
+                        {locked.moodTags.map((tagId) => {
+                          const option = MOOD_TAG_MAP[tagId]
+                          const Icon = MOOD_TAG_ICONS[tagId]
+                          if (!option) return null
+                          return (
+                            <Badge
+                              key={tagId}
+                              variant="secondary"
+                              className="gap-1 border border-white/10 bg-white/6 px-2 text-[11px] font-normal text-foreground"
+                            >
+                              <Icon className="size-3 text-primary" />
+                              {option.label}
+                            </Badge>
+                          )
+                        })}
+                      </div>
+
+                      {locked.craving && (
+                        <div className="flex items-start gap-1.5 text-xs text-muted-foreground">
+                          <Film className="mt-0.5 size-3.5 shrink-0 text-primary/80" />
+                          <span className="break-words text-foreground/90">
+                            {locked.craving}
+                          </span>
+                        </div>
+                      )}
+
+                      {locked.veto && (
+                        <div className="flex items-start gap-1.5 text-xs text-amber-200/90">
+                          <Ban className="mt-0.5 size-3.5 shrink-0 text-amber-400" />
+                          <span className="break-words">{locked.veto}</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </li>
               )
             })}
           </ul>
-
-          {currentParticipant && (
-            <>
-              <Separator className="bg-white/10" />
-              <Button
-                type="button"
-                variant={isReady ? 'outline' : 'default'}
-                size="lg"
-                onClick={() => onToggleStatus(isReady ? 'waiting' : 'ready')}
-                className={cn(
-                  'h-10 w-full font-semibold',
-                  isReady &&
-                    'border-emerald-500/40 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20',
-                )}
-              >
-                {isReady ? 'Marked Ready — Tap to Switch to Waiting' : "I'm Ready to Pick"}
-              </Button>
-            </>
-          )}
         </CardContent>
       </Card>
-
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Card className="border-dashed border-white/15 bg-card/45">
-          <CardHeader className="pb-1">
-            <div className="flex items-center justify-between gap-2">
-              <CardTitle className="flex items-center gap-2 text-sm font-semibold">
-                <Flame className="size-4 text-amber-400" />
-                Mood Tonight
-              </CardTitle>
-              <Badge variant="secondary" className="text-[10px]">
-                Milestone 2
-              </Badge>
-            </div>
-            <CardDescription className="text-xs">
-              Pick the vibe, pacing, and runtime everyone is craving.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="flex flex-wrap gap-1.5 opacity-60">
-              <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] text-muted-foreground">
-                Cozy &amp; Smart
-              </span>
-              <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] text-muted-foreground">
-                Fast Thriller
-              </span>
-              <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] text-muted-foreground">
-                Under 110m
-              </span>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="border-dashed border-white/15 bg-card/45">
-          <CardHeader className="pb-1">
-            <div className="flex items-center justify-between gap-2">
-              <CardTitle className="flex items-center gap-2 text-sm font-semibold">
-                <ShieldBan className="size-4 text-rose-400" />
-                Pick or Veto
-              </CardTitle>
-              <Badge variant="secondary" className="text-[10px]">
-                Milestone 2
-              </Badge>
-            </div>
-            <CardDescription className="text-xs">
-              Set hard dealbreakers (no horror, no subtitles, already seen).
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="flex flex-wrap gap-1.5 opacity-60">
-              <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] text-muted-foreground">
-                No Horror
-              </span>
-              <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] text-muted-foreground">
-                English Audio
-              </span>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
     </div>
   )
 }
