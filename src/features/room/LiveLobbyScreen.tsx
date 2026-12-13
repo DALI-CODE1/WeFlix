@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
+  AlertCircle,
   Ban,
   Check,
   CheckCircle2,
@@ -8,8 +9,10 @@ import {
   Copy,
   Crown,
   Film,
+  Loader2,
   LogOut,
   PartyPopper,
+  RefreshCw,
   Sparkles,
   Users,
 } from 'lucide-react'
@@ -37,9 +40,15 @@ import {
 interface LiveLobbyScreenProps {
   room: RoomSession
   currentParticipantId: string
-  onLockInVibe: (input: Omit<ParticipantInput, 'lockedAt'>) => void
-  onUnlockVibe: () => void
-  onLeaveRoom: () => void
+  isRealtimeMode: boolean
+  isSyncingVibe?: boolean
+  isLeaving?: boolean
+  vibeError?: string | null
+  syncError?: string | null
+  onRetrySync?: () => Promise<void>
+  onLockInVibe: (input: Omit<ParticipantInput, 'lockedAt'>) => Promise<void>
+  onUnlockVibe: () => Promise<void>
+  onLeaveRoom: () => Promise<void>
 }
 
 async function copyTextToClipboard(value: string): Promise<boolean> {
@@ -71,11 +80,18 @@ async function copyTextToClipboard(value: string): Promise<boolean> {
 export function LiveLobbyScreen({
   room,
   currentParticipantId,
+  isRealtimeMode,
+  isSyncingVibe = false,
+  isLeaving = false,
+  vibeError = null,
+  syncError = null,
+  onRetrySync,
   onLockInVibe,
   onUnlockVibe,
   onLeaveRoom,
 }: LiveLobbyScreenProps) {
   const [copied, setCopied] = useState(false)
+  const [isRetrying, setIsRetrying] = useState(false)
   const vibeMeta = GROUP_VIBE_MAP[room.vibe]
 
   const currentParticipant = room.participants.find(
@@ -103,6 +119,13 @@ export function LiveLobbyScreen({
     }
   }
 
+  const handleRetry = async () => {
+    if (!onRetrySync || isRetrying) return
+    setIsRetrying(true)
+    await onRetrySync()
+    setIsRetrying(false)
+  }
+
   return (
     <div className="space-y-5">
       <header className="flex items-center justify-between gap-3">
@@ -114,10 +137,19 @@ export function LiveLobbyScreen({
             <div className="text-sm font-semibold tracking-tight text-foreground">
               WeFlix Lobby
             </div>
-            <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-              <span className="size-1.5 animate-pulse rounded-full bg-emerald-400" />
-              Live room sync
-            </div>
+            {isRealtimeMode ? (
+              <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                <span className="size-1.5 animate-pulse rounded-full bg-emerald-400" />
+                Live realtime sync
+              </div>
+            ) : (
+              <Badge
+                variant="outline"
+                className="mt-0.5 h-4 border-white/15 bg-white/5 px-1.5 text-[10px] font-normal text-muted-foreground"
+              >
+                Local demo mode
+              </Badge>
+            )}
           </div>
         </div>
 
@@ -125,13 +157,50 @@ export function LiveLobbyScreen({
           type="button"
           variant="ghost"
           size="sm"
-          onClick={onLeaveRoom}
+          disabled={isLeaving}
+          onClick={() => void onLeaveRoom()}
           className="min-h-[44px] px-3 text-muted-foreground hover:text-foreground"
         >
-          <LogOut className="size-3.5" />
-          Leave
+          {isLeaving ? (
+            <>
+              <Loader2 className="size-3.5 animate-spin" />
+              Leaving...
+            </>
+          ) : (
+            <>
+              <LogOut className="size-3.5" />
+              Leave
+            </>
+          )}
         </Button>
       </header>
+
+      {syncError && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive"
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle className="size-4 shrink-0" />
+            <span>{syncError}</span>
+          </div>
+          {onRetrySync && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isRetrying}
+              onClick={handleRetry}
+              className="min-h-[36px] shrink-0 border-destructive/40 bg-background/50 text-foreground hover:bg-background"
+            >
+              <RefreshCw
+                className={cn('size-3.5', isRetrying && 'animate-spin')}
+              />
+              Retry
+            </Button>
+          )}
+        </div>
+      )}
 
       <Card className="relative overflow-hidden border-white/10 bg-gradient-to-b from-card to-card/70 shadow-2xl shadow-black/50">
         <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary/60 to-transparent" />
@@ -192,6 +261,8 @@ export function LiveLobbyScreen({
       {currentParticipant && (
         <YourVibeCard
           lockedInput={currentParticipant.input}
+          isSubmitting={isSyncingVibe || isLeaving}
+          errorMessage={vibeError}
           onLockIn={onLockInVibe}
           onUnlock={onUnlockVibe}
         />

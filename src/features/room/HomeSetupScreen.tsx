@@ -4,6 +4,7 @@ import {
   Clapperboard,
   Heart,
   Home,
+  Loader2,
   Sparkles,
   Ticket,
   Users,
@@ -35,17 +36,22 @@ const VIBE_ICONS: Record<GroupVibe, typeof Users> = {
 interface HomeSetupScreenProps {
   initialRoomCode?: string
   initialInviteVibe?: GroupVibe
-  onCreateRoom: (params: { nickname: string; vibe: GroupVibe }) => void
+  isRealtimeMode: boolean
+  onCreateRoom: (params: {
+    nickname: string
+    vibe: GroupVibe
+  }) => Promise<string | null>
   onJoinRoom: (params: {
     code: string
     nickname: string
     fallbackVibe?: GroupVibe
-  }) => string | null
+  }) => Promise<string | null>
 }
 
 export function HomeSetupScreen({
   initialRoomCode = '',
   initialInviteVibe,
+  isRealtimeMode,
   onCreateRoom,
   onJoinRoom,
 }: HomeSetupScreenProps) {
@@ -54,36 +60,57 @@ export function HomeSetupScreen({
   const [roomCode, setRoomCode] = useState(() => normalizeRoomCode(initialRoomCode))
   const [createError, setCreateError] = useState<string | null>(null)
   const [joinError, setJoinError] = useState<string | null>(null)
+  const [pendingAction, setPendingAction] = useState<'create' | 'join' | null>(null)
 
-  const handleStartRoom = (event: FormEvent<HTMLFormElement>) => {
+  const isBusy = pendingAction !== null
+
+  const handleStartRoom = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (isBusy) return
+
     const trimmed = nickname.trim()
     if (!trimmed) {
       setCreateError('Add your nickname so everyone knows who started the room.')
       return
     }
+
     setCreateError(null)
-    onCreateRoom({ nickname: trimmed, vibe: selectedVibe })
+    setJoinError(null)
+    setPendingAction('create')
+    const error = await onCreateRoom({ nickname: trimmed, vibe: selectedVibe })
+    setPendingAction(null)
+    if (error) {
+      setCreateError(error)
+    }
   }
 
-  const handleJoinRoom = (event: FormEvent<HTMLFormElement>) => {
+  const handleJoinRoom = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (isBusy) return
+
     const normalized = normalizeRoomCode(roomCode)
     if (normalized.length !== 4) {
       setJoinError('Enter the 4-character room code.')
       return
     }
-    if (!nickname.trim()) {
+    const trimmed = nickname.trim()
+    if (!trimmed) {
       setJoinError('Enter a nickname before joining.')
       return
     }
 
-    const error = onJoinRoom({
+    setJoinError(null)
+    setCreateError(null)
+    setPendingAction('join')
+    const error = await onJoinRoom({
       code: normalized,
-      nickname: nickname.trim(),
+      nickname: trimmed,
       fallbackVibe: initialInviteVibe,
     })
-    setJoinError(error)
+    setPendingAction(null)
+    if (error) {
+      setJoinError(error)
+    }
   }
 
   return (
@@ -96,8 +123,16 @@ export function HomeSetupScreen({
           <span className="text-base font-semibold tracking-tight text-foreground">
             WeFlix
           </span>
-          <Badge variant="secondary" className="text-[10px] uppercase tracking-wider">
-            Live
+          <Badge
+            variant="secondary"
+            className={cn(
+              'text-[10px] tracking-wider',
+              isRealtimeMode
+                ? 'uppercase'
+                : 'border border-white/10 bg-white/5 text-muted-foreground',
+            )}
+          >
+            {isRealtimeMode ? 'Live' : 'Local demo mode'}
           </Badge>
         </div>
 
@@ -129,6 +164,7 @@ export function HomeSetupScreen({
               <Input
                 id="host-nickname"
                 value={nickname}
+                disabled={isBusy}
                 onChange={(event) => {
                   setNickname(event.target.value)
                   if (createError) setCreateError(null)
@@ -137,7 +173,7 @@ export function HomeSetupScreen({
                 placeholder="e.g. Alex"
                 maxLength={24}
                 autoComplete="nickname"
-                className="h-10 border-white/10 bg-background/60 px-3"
+                className="min-h-[44px] border-white/10 bg-background/60 px-3"
               />
             </div>
 
@@ -157,9 +193,10 @@ export function HomeSetupScreen({
                       type="button"
                       role="radio"
                       aria-checked={isSelected}
+                      disabled={isBusy}
                       onClick={() => setSelectedVibe(option.id)}
                       className={cn(
-                        'group flex flex-col items-start gap-1.5 rounded-xl border p-3 text-left transition-all duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                        'group flex min-h-[44px] flex-col items-start gap-1.5 rounded-xl border p-3 text-left transition-all duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60',
                         isSelected
                           ? 'border-primary/70 bg-primary/12 shadow-sm shadow-primary/15'
                           : 'border-white/10 bg-background/40 hover:border-white/20 hover:bg-white/5',
@@ -203,9 +240,23 @@ export function HomeSetupScreen({
               </p>
             )}
 
-            <Button type="submit" size="lg" className="h-11 w-full text-sm font-semibold">
-              Start Movie Room
-              <ArrowRight className="size-4" />
+            <Button
+              type="submit"
+              size="lg"
+              disabled={isBusy}
+              className="min-h-[44px] w-full text-sm font-semibold"
+            >
+              {pendingAction === 'create' ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  Creating room...
+                </>
+              ) : (
+                <>
+                  Start Movie Room
+                  <ArrowRight className="size-4" />
+                </>
+              )}
             </Button>
           </form>
         </CardContent>
@@ -245,6 +296,7 @@ export function HomeSetupScreen({
                 <Input
                   id="join-code"
                   value={roomCode}
+                  disabled={isBusy}
                   onChange={(event) => {
                     setRoomCode(normalizeRoomCode(event.target.value))
                     if (joinError) setJoinError(null)
@@ -253,7 +305,7 @@ export function HomeSetupScreen({
                   maxLength={4}
                   inputMode="text"
                   autoCapitalize="characters"
-                  className="h-11 border-white/10 bg-background/60 text-center font-mono text-base font-semibold tracking-[0.3em] uppercase"
+                  className="min-h-[44px] border-white/10 bg-background/60 text-center font-mono text-base font-semibold tracking-[0.3em] uppercase"
                 />
               </div>
 
@@ -262,6 +314,7 @@ export function HomeSetupScreen({
                 <Input
                   id="join-nickname"
                   value={nickname}
+                  disabled={isBusy}
                   onChange={(event) => {
                     setNickname(event.target.value)
                     if (joinError) setJoinError(null)
@@ -270,7 +323,7 @@ export function HomeSetupScreen({
                   placeholder="e.g. Jordan"
                   maxLength={24}
                   autoComplete="nickname"
-                  className="h-11 border-white/10 bg-background/60 px-3"
+                  className="min-h-[44px] border-white/10 bg-background/60 px-3"
                 />
               </div>
             </div>
@@ -285,9 +338,17 @@ export function HomeSetupScreen({
               type="submit"
               variant="secondary"
               size="lg"
-              className="h-10 w-full border border-white/10 font-medium hover:bg-secondary/80"
+              disabled={isBusy}
+              className="min-h-[44px] w-full border border-white/10 font-medium hover:bg-secondary/80"
             >
-              Join Lobby
+              {pendingAction === 'join' ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  Joining lobby...
+                </>
+              ) : (
+                'Join Lobby'
+              )}
             </Button>
           </form>
         </CardContent>

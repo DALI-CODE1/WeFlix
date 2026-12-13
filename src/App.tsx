@@ -1,18 +1,21 @@
 import { useEffect, useState } from 'react'
+import { Clapperboard, Loader2 } from 'lucide-react'
 import { GROUP_VIBE_MAP } from '@/features/room/constants'
 import { HomeSetupScreen } from '@/features/room/HomeSetupScreen'
 import { LiveLobbyScreen } from '@/features/room/LiveLobbyScreen'
 import {
   createRoom,
-  getRoom,
-  getSavedMembership,
+  fetchRoomById,
   joinRoom,
   leaveRoom,
   lockInVibe,
   normalizeRoomCode,
+  restoreSession,
+  saveMembership,
   subscribeToRoom,
   unlockVibe,
 } from '@/lib/room-store'
+import { isSupabaseConfigured } from '@/lib/supabase'
 import type { GroupVibe, ParticipantInput, RoomSession } from '@/types/room'
 
 function readInviteParams(): { roomCode: string; vibe?: GroupVibe } {
@@ -30,8 +33,10 @@ function updateUrlRoomParam(roomCode: string | null, vibe?: GroupVibe): void {
     url.searchParams.delete('vibe')
   } else {
     url.searchParams.set('room', roomCode)
-    if (vibe) {
+    if (!isSupabaseConfigured && vibe) {
       url.searchParams.set('vibe', vibe)
+    } else {
+      url.searchParams.delete('vibe')
     }
   }
   window.history.replaceState({}, '', url.toString())
@@ -42,85 +47,177 @@ interface ActiveSessionState {
   participantId: string
 }
 
-function restoreInitialSession(): ActiveSessionState | null {
-  const saved = getSavedMembership()
-  if (!saved) return null
-  const room = getRoom(saved.roomCode)
-  if (!room) return null
-  const stillMember = room.participants.some(
-    (participant) => participant.id === saved.participantId,
-  )
-  if (!stillMember) return null
-  return { room, participantId: saved.participantId }
-}
-
 export function App() {
   const [inviteParams] = useState(() => readInviteParams())
-  const [session, setSession] = useState<ActiveSessionState | null>(() =>
-    restoreInitialSession(),
-  )
+  const [session, setSession] = useState<ActiveSessionState | null>(null)
+  const [isRestoring, setIsRestoring] = useState(true)
+  const [isSyncingVibe, setIsSyncingVibe] = useState(false)
+  const [isLeaving, setIsLeaving] = useState(false)
+  const [vibeError, setVibeError] = useState<string | null>(null)
+  const [syncError, setSyncError] = useState<string | null>(null)
 
+  useEffect(() => {
+    let active = true
+
+    const init = async () => {
+      const restored = await restoreSession(inviteParams.roomCode || undefined)
+      if (!active) return
+      if (restored) {
+        updateUrlRoomParam(restored.room.code, restored.room.vibe)
+        setSession(restored)
+      }
+      setIsRestoring(false)
+    }
+
+    void init()
+    return () => {
+      active = false
+    }
+  }, [inviteParams.roomCode])
+
+  const activeRoomId = session?.room.id ?? null
   const activeRoomCode = session?.room.code ?? null
 
   useEffect(() => {
-    if (!activeRoomCode) return undefined
+    if (!activeRoomId || !activeRoomCode) return undefined
 
-    return subscribeToRoom(activeRoomCode, (updatedRoom) => {
-      setSession((prev) => {
-        if (!prev || !updatedRoom) return null
-        const stillExists = updatedRoom.participants.some(
-          (participant) => participant.id === prev.participantId,
-        )
-        if (!stillExists) return null
-        return { ...prev, room: updatedRoom }
-      })
+    return subscribeToRoom({
+      roomId: activeRoomId,
+      roomCode: activeRoomCode,
+      onChange: (updatedRoom) => {
+        setSession((prev) => {
+          if (!prev) return null
+          if (!updatedRoom) {
+            saveMembership(null)
+            updateUrlRoomParam(null)
+            return null
+          }
+          const stillExists = updatedRoom.participants.some(
+            (participant) => participant.id === prev.participantId,
+          )
+          if (!stillExists) {
+            saveMembership(null)
+            updateUrlRoomParam(null)
+            return null
+          }
+          return { ...prev, room: updatedRoom }
+        })
+      },
+      onError: (err) => {
+        setSyncError(err)
+      },
     })
-  }, [activeRoomCode])
+  }, [activeRoomId, activeRoomCode])
 
-  const handleCreateRoom = (params: { nickname: string; vibe: GroupVibe }) => {
-    const { room, participant } = createRoom(params)
-    updateUrlRoomParam(room.code, room.vibe)
-    setSession({ room, participantId: participant.id })
-  }
-
-  const handleJoinRoom = (params: {
-    code: string
+  const handleCreateRoom = async (params: {
     nickname: string
-    fallbackVibe?: GroupVibe
-  }): string | null => {
-    const result = joinRoom(params)
+    vibe: GroupVibe
+  }): Promise<string | null> => {
+    const result = await createRoom(params)
     if (!result.ok) {
       return result.error
     }
-    updateUrlRoomParam(result.room.code, result.room.vibe)
-    setSession({ room: result.room, participantId: result.participant.id })
+
+    setVibeError(null)
+    setSyncError(null)
+    updateUrlRoomParam(result.data.room.code, result.data.room.vibe)
+    setSession(result.data)
     return null
   }
 
-  const handleLockInVibe = (input: Omit<ParticipantInput, 'lockedAt'>) => {
-    if (!session) return
-    const updated = lockInVibe(session.participantId, input)
-    if (updated) {
-      setSession({ ...session, room: updated })
+  const handleJoinRoom = async (params: {
+    code: string
+    nickname: string
+    fallbackVibe?: GroupVibe
+  }): Promise<string | null> => {
+    const result = await joinRoom({
+      code: params.code,
+      nickname: params.nickname,
+      fallbackVibe: isSupabaseConfigured ? undefined : params.fallbackVibe,
+    })
+    if (!result.ok) {
+      return result.error
     }
+
+    setVibeError(null)
+    setSyncError(null)
+    updateUrlRoomParam(result.data.room.code, result.data.room.vibe)
+    setSession(result.data)
+    return null
   }
 
-  const handleUnlockVibe = () => {
-    if (!session) return
-    const updated = unlockVibe(session.participantId)
-    if (updated) {
-      setSession({ ...session, room: updated })
+  const handleLockInVibe = async (
+    input: Omit<ParticipantInput, 'lockedAt'>,
+  ): Promise<void> => {
+    if (!session || isSyncingVibe) return
+    setVibeError(null)
+    setIsSyncingVibe(true)
+    const result = await lockInVibe(
+      session.participantId,
+      input,
+      session.room.id,
+    )
+    setIsSyncingVibe(false)
+
+    if (!result.ok) {
+      setVibeError(result.error)
+      return
     }
+    setSyncError(null)
+    setSession({ ...session, room: result.data })
   }
 
-  const handleLeaveRoom = () => {
-    if (!session) return
-    leaveRoom({
+  const handleUnlockVibe = async (): Promise<void> => {
+    if (!session || isSyncingVibe) return
+    setVibeError(null)
+    setIsSyncingVibe(true)
+    const result = await unlockVibe(session.participantId, session.room.id)
+    setIsSyncingVibe(false)
+
+    if (!result.ok) {
+      setVibeError(result.error)
+      return
+    }
+    setSyncError(null)
+    setSession({ ...session, room: result.data })
+  }
+
+  const handleLeaveRoom = async (): Promise<void> => {
+    if (!session || isLeaving) return
+    setSyncError(null)
+    setVibeError(null)
+    setIsLeaving(true)
+    const result = await leaveRoom({
+      roomId: session.room.id,
       roomCode: session.room.code,
       participantId: session.participantId,
     })
+    setIsLeaving(false)
+
+    if (!result.ok) {
+      setSyncError(result.error)
+      return
+    }
+
     updateUrlRoomParam(null)
     setSession(null)
+  }
+
+  const handleRetrySync = async (): Promise<void> => {
+    if (!session) return
+    const result = await fetchRoomById(session.room.id)
+    if (!result.ok) {
+      setSyncError(result.error)
+      return
+    }
+    setSyncError(null)
+    if (!result.data) {
+      saveMembership(null)
+      updateUrlRoomParam(null)
+      setSession(null)
+      return
+    }
+    setSession({ ...session, room: result.data })
   }
 
   return (
@@ -134,10 +231,26 @@ export function App() {
       </div>
 
       <main className="relative mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-4 py-8 sm:px-6">
-        {session ? (
+        {isRestoring ? (
+          <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
+            <span className="flex size-11 items-center justify-center rounded-2xl bg-primary/15 text-primary ring-1 ring-primary/30">
+              <Clapperboard className="size-5" />
+            </span>
+            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Loader2 className="size-4 animate-spin text-primary" />
+              Loading your room...
+            </div>
+          </div>
+        ) : session ? (
           <LiveLobbyScreen
             room={session.room}
             currentParticipantId={session.participantId}
+            isRealtimeMode={isSupabaseConfigured}
+            isSyncingVibe={isSyncingVibe}
+            isLeaving={isLeaving}
+            vibeError={vibeError}
+            syncError={syncError}
+            onRetrySync={handleRetrySync}
             onLockInVibe={handleLockInVibe}
             onUnlockVibe={handleUnlockVibe}
             onLeaveRoom={handleLeaveRoom}
@@ -146,6 +259,7 @@ export function App() {
           <HomeSetupScreen
             initialRoomCode={inviteParams.roomCode}
             initialInviteVibe={inviteParams.vibe}
+            isRealtimeMode={isSupabaseConfigured}
             onCreateRoom={handleCreateRoom}
             onJoinRoom={handleJoinRoom}
           />

@@ -3,6 +3,7 @@ import {
   Ban,
   CheckCircle2,
   Film,
+  Loader2,
   Lock,
   Pencil,
   Sparkles,
@@ -30,12 +31,16 @@ import type { MoodTag, ParticipantInput } from '@/types/room'
 
 interface YourVibeCardProps {
   lockedInput: ParticipantInput | null
-  onLockIn: (input: Omit<ParticipantInput, 'lockedAt'>) => void
-  onUnlock: () => void
+  isSubmitting?: boolean
+  errorMessage?: string | null
+  onLockIn: (input: Omit<ParticipantInput, 'lockedAt'>) => Promise<void>
+  onUnlock: () => Promise<void>
 }
 
 export function YourVibeCard({
   lockedInput,
+  isSubmitting = false,
+  errorMessage = null,
   onLockIn,
   onUnlock,
 }: YourVibeCardProps) {
@@ -48,6 +53,7 @@ export function YourVibeCard({
   const [validationError, setValidationError] = useState<string | null>(null)
 
   const handleToggleMood = (tagId: MoodTag) => {
+    if (isSubmitting) return
     setValidationError(null)
 
     if (moodTags.includes(tagId)) {
@@ -65,8 +71,9 @@ export function YourVibeCard({
     setMoodTags((prev) => [...prev, tagId])
   }
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (isSubmitting) return
 
     if (moodTags.length === 0) {
       setValidationError('Pick at least 1 mood tonight before locking in.')
@@ -75,14 +82,15 @@ export function YourVibeCard({
 
     setValidationError(null)
     setLimitHint(false)
-    onLockIn({
+    await onLockIn({
       moodTags,
       craving: craving.trim().slice(0, MAX_TEXT_INPUT_LENGTH),
       veto: veto.trim().slice(0, MAX_TEXT_INPUT_LENGTH),
     })
   }
 
-  const handleStartEdit = () => {
+  const handleStartEdit = async () => {
+    if (isSubmitting) return
     if (lockedInput) {
       setMoodTags(lockedInput.moodTags)
       setCraving(lockedInput.craving)
@@ -90,7 +98,7 @@ export function YourVibeCard({
     }
     setLimitHint(false)
     setValidationError(null)
-    onUnlock()
+    await onUnlock()
   }
 
   if (lockedInput) {
@@ -159,15 +167,31 @@ export function YourVibeCard({
             </div>
           )}
 
+          {errorMessage && (
+            <p className="text-xs font-medium text-destructive" role="alert">
+              {errorMessage}
+            </p>
+          )}
+
           <Button
             type="button"
             variant="outline"
             size="lg"
+            disabled={isSubmitting}
             onClick={handleStartEdit}
             className="min-h-[44px] w-full border-white/15 font-medium hover:bg-white/5"
           >
-            <Pencil className="size-4" />
-            Edit my vibe
+            {isSubmitting ? (
+              <>
+                <Loader2 className="size-4 animate-spin" />
+                Unlocking...
+              </>
+            ) : (
+              <>
+                <Pencil className="size-4" />
+                Edit my vibe
+              </>
+            )}
           </Button>
         </CardContent>
       </Card>
@@ -175,6 +199,7 @@ export function YourVibeCard({
   }
 
   const atLimit = moodTags.length >= MAX_MOOD_TAGS
+  const displayedError = validationError ?? errorMessage
 
   return (
     <Card className="border-white/10 bg-card/90 shadow-xl shadow-black/40 backdrop-blur-xl">
@@ -221,7 +246,7 @@ export function YourVibeCard({
                     key={option.id}
                     type="button"
                     aria-pressed={isSelected}
-                    aria-disabled={isBlocked}
+                    aria-disabled={isBlocked || isSubmitting}
                     onClick={() => handleToggleMood(option.id)}
                     className={cn(
                       'flex min-h-[44px] items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left text-xs font-medium transition-all duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
@@ -230,6 +255,7 @@ export function YourVibeCard({
                         : isBlocked
                           ? 'border-white/8 bg-background/30 text-muted-foreground/65 hover:border-white/15'
                           : 'border-white/10 bg-background/55 text-muted-foreground hover:border-white/25 hover:bg-white/5 hover:text-foreground',
+                      isSubmitting && 'pointer-events-none opacity-60',
                     )}
                   >
                     <span
@@ -264,6 +290,7 @@ export function YourVibeCard({
             <Input
               id="vibe-craving"
               value={craving}
+              disabled={isSubmitting}
               onChange={(event) => setCraving(event.target.value)}
               maxLength={MAX_TEXT_INPUT_LENGTH}
               placeholder="e.g. Christopher Nolan, cozy animation, 90s comedy"
@@ -290,6 +317,7 @@ export function YourVibeCard({
             <Input
               id="vibe-veto"
               value={veto}
+              disabled={isSubmitting}
               onChange={(event) => setVeto(event.target.value)}
               maxLength={MAX_TEXT_INPUT_LENGTH}
               placeholder="e.g. no horror, nothing over 2h 15m"
@@ -300,19 +328,29 @@ export function YourVibeCard({
             </p>
           </div>
 
-          {validationError && (
+          {displayedError && (
             <p className="text-xs font-medium text-destructive" role="alert">
-              {validationError}
+              {displayedError}
             </p>
           )}
 
           <Button
             type="submit"
             size="lg"
+            disabled={isSubmitting}
             className="min-h-[44px] w-full text-sm font-semibold"
           >
-            <Lock className="size-4" />
-            Lock In My Vibe
+            {isSubmitting ? (
+              <>
+                <Loader2 className="size-4 animate-spin" />
+                Locking in...
+              </>
+            ) : (
+              <>
+                <Lock className="size-4" />
+                Lock In My Vibe
+              </>
+            )}
           </Button>
         </form>
       </CardContent>
