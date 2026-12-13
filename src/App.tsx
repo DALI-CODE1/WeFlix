@@ -8,11 +8,12 @@ import {
   getSavedMembership,
   joinRoom,
   leaveRoom,
+  lockInVibe,
   normalizeRoomCode,
   subscribeToRoom,
-  updateParticipantStatus,
+  unlockVibe,
 } from '@/lib/room-store'
-import type { GroupVibe, ParticipantStatus, RoomSession } from '@/types/room'
+import type { GroupVibe, ParticipantInput, RoomSession } from '@/types/room'
 
 function readInviteParams(): { roomCode: string; vibe?: GroupVibe } {
   const params = new URLSearchParams(window.location.search)
@@ -96,13 +97,17 @@ export function App() {
     return null
   }
 
-  const handleToggleStatus = (nextStatus: ParticipantStatus) => {
+  const handleLockInVibe = (input: Omit<ParticipantInput, 'lockedAt'>) => {
     if (!session) return
-    const updated = updateParticipantStatus({
-      roomCode: session.room.code,
-      participantId: session.participantId,
-      status: nextStatus,
-    })
+    const updated = lockInVibe(session.participantId, input)
+    if (updated) {
+      setSession({ ...session, room: updated })
+    }
+  }
+
+  const handleUnlockVibe = () => {
+    if (!session) return
+    const updated = unlockVibe(session.participantId)
     if (updated) {
       setSession({ ...session, room: updated })
     }
@@ -133,7 +138,8 @@ export function App() {
           <LiveLobbyScreen
             room={session.room}
             currentParticipantId={session.participantId}
-            onToggleStatus={handleToggleStatus}
+            onLockInVibe={handleLockInVibe}
+            onUnlockVibe={handleUnlockVibe}
             onLeaveRoom={handleLeaveRoom}
           />
         ) : (
