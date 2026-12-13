@@ -18,8 +18,8 @@ export const GROUP_VIBE_OPTIONS: GroupVibeOption[] = [
   },
   {
     id: 'partner',
-    label: 'Partner / Date',
-    shortLabel: 'Partner / Date',
+    label: 'Just Us',
+    shortLabel: 'Just Us',
     description: 'Zero-friction picks for a cozy two-person watch',
     badgeTone: 'border-rose-500/30 bg-rose-500/10 text-rose-300',
   },
