@@ -1,8 +1,9 @@
+import { MAX_MOOD_TAGS, MAX_TEXT_INPUT_LENGTH } from '@/features/room/constants'
 import type {
   ActiveMembership,
   GroupVibe,
   Participant,
-  ParticipantStatus,
+  ParticipantInput,
   RoomSession,
 } from '@/types/room'
 
@@ -39,12 +40,32 @@ export function buildInviteLink(roomCode: string, vibe: GroupVibe): string {
   return url.toString()
 }
 
+function normalizeParticipant(raw: Participant): Participant {
+  return {
+    id: raw.id,
+    nickname: raw.nickname,
+    isHost: Boolean(raw.isHost),
+    joinedAt: raw.joinedAt,
+    input: raw.input ?? null,
+  }
+}
+
 function readRoomsMap(): Record<string, RoomSession> {
   try {
     const raw = window.localStorage.getItem(ROOMS_STORAGE_KEY)
     if (!raw) return {}
     const parsed = JSON.parse(raw) as Record<string, RoomSession>
-    return parsed && typeof parsed === 'object' ? parsed : {}
+    if (!parsed || typeof parsed !== 'object') return {}
+
+    const normalized: Record<string, RoomSession> = {}
+    for (const [code, room] of Object.entries(parsed)) {
+      if (!room || !Array.isArray(room.participants)) continue
+      normalized[code] = {
+        ...room,
+        participants: room.participants.map(normalizeParticipant),
+      }
+    }
+    return normalized
   } catch {
     return {}
   }
@@ -122,8 +143,8 @@ export function createRoom(params: {
     id: createId(),
     nickname: params.nickname.trim(),
     isHost: true,
-    status: 'waiting',
     joinedAt: now,
+    input: null,
   }
 
   const room: RoomSession = {
@@ -174,8 +195,8 @@ export function joinRoom(params: {
       id: createId(),
       nickname: trimmedNickname,
       isHost: false,
-      status: 'waiting',
       joinedAt: now,
+      input: null,
     }
 
     const hydratedRoom: RoomSession = {
@@ -196,8 +217,8 @@ export function joinRoom(params: {
     id: createId(),
     nickname: trimmedNickname,
     isHost: false,
-    status: 'waiting',
     joinedAt: now,
+    input: null,
   }
 
   const updatedRoom: RoomSession = {
@@ -213,28 +234,78 @@ export function joinRoom(params: {
   return { ok: true, room: updatedRoom, participant }
 }
 
-export function updateParticipantStatus(params: {
-  roomCode: string
-  participantId: string
-  status: ParticipantStatus
-}): RoomSession | null {
-  const normalizedCode = normalizeRoomCode(params.roomCode)
+function findRoomForParticipant(
+  rooms: Record<string, RoomSession>,
+  participantId: string,
+): RoomSession | null {
+  const saved = getSavedMembership()
+  if (saved?.participantId === participantId) {
+    const candidate = rooms[normalizeRoomCode(saved.roomCode)]
+    if (candidate?.participants.some((member) => member.id === participantId)) {
+      return candidate
+    }
+  }
+
+  for (const room of Object.values(rooms)) {
+    if (room.participants.some((member) => member.id === participantId)) {
+      return room
+    }
+  }
+
+  return null
+}
+
+function sanitizeInput(
+  input: Omit<ParticipantInput, 'lockedAt'> & { lockedAt?: string },
+): ParticipantInput {
+  const uniqueMoods = Array.from(new Set(input.moodTags)).slice(0, MAX_MOOD_TAGS)
+  return {
+    moodTags: uniqueMoods,
+    craving: input.craving.trim().slice(0, MAX_TEXT_INPUT_LENGTH),
+    veto: input.veto.trim().slice(0, MAX_TEXT_INPUT_LENGTH),
+    lockedAt: input.lockedAt ?? new Date().toISOString(),
+  }
+}
+
+export function lockInVibe(
+  participantId: string,
+  input: Omit<ParticipantInput, 'lockedAt'> & { lockedAt?: string },
+): RoomSession | null {
   const rooms = readRoomsMap()
-  const room = rooms[normalizedCode]
+  const room = findRoomForParticipant(rooms, participantId)
+  if (!room) return null
+
+  const lockedInput = sanitizeInput(input)
+  if (lockedInput.moodTags.length === 0) return null
+
+  const updatedRoom: RoomSession = {
+    ...room,
+    updatedAt: Date.now(),
+    participants: room.participants.map((member) =>
+      member.id === participantId ? { ...member, input: lockedInput } : member,
+    ),
+  }
+
+  rooms[room.code] = updatedRoom
+  writeRoomsMap(rooms, room.code)
+  return updatedRoom
+}
+
+export function unlockVibe(participantId: string): RoomSession | null {
+  const rooms = readRoomsMap()
+  const room = findRoomForParticipant(rooms, participantId)
   if (!room) return null
 
   const updatedRoom: RoomSession = {
     ...room,
     updatedAt: Date.now(),
     participants: room.participants.map((member) =>
-      member.id === params.participantId
-        ? { ...member, status: params.status }
-        : member,
+      member.id === participantId ? { ...member, input: null } : member,
     ),
   }
 
-  rooms[normalizedCode] = updatedRoom
-  writeRoomsMap(rooms, normalizedCode)
+  rooms[room.code] = updatedRoom
+  writeRoomsMap(rooms, room.code)
   return updatedRoom
 }
 
