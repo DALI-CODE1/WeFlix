@@ -1,5 +1,11 @@
 export type GroupVibe = 'friends' | 'partner' | 'family' | 'mixed'
 
+export type DbGroupVibe =
+  | 'friends'
+  | 'partner-date'
+  | 'family'
+  | 'mixed-group'
+
 export type ParticipantStatus = 'waiting' | 'ready'
 
 export type MoodTag =
@@ -26,6 +32,7 @@ export interface Participant {
 }
 
 export interface RoomSession {
+  id: string
   code: string
   vibe: GroupVibe
   createdAt: number
@@ -34,6 +41,7 @@ export interface RoomSession {
 }
 
 export interface ActiveMembership {
+  roomId: string
   roomCode: string
   participantId: string
 }
