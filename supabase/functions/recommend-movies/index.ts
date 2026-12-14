@@ -137,6 +137,7 @@ interface TmdbSearchResult {
 interface TmdbDetailsResult {
   id: number
   title: string
+  original_title?: string
   release_date?: string
   poster_path?: string | null
   vote_average?: number
@@ -154,6 +155,12 @@ interface VerifiedCandidate {
   genres: string[]
   match_score: number
   why_it_fits: string
+}
+
+interface StoredGeneration {
+  generation: number
+  revealedAt: string
+  recommendations: Record<string, unknown>[]
 }
 
 interface ParsedVetoFilters {
@@ -183,6 +190,20 @@ function errorResponse(
   extra?: Record<string, unknown>,
 ): Response {
   return jsonResponse(status, { error, message, ...extra })
+}
+
+function isStoredGeneration(value: unknown): value is StoredGeneration {
+  if (!value || typeof value !== 'object') return false
+  const result = value as Record<string, unknown>
+  return (
+    typeof result.generation === 'number' &&
+    typeof result.revealedAt === 'string' &&
+    Array.isArray(result.recommendations) &&
+    result.recommendations.every(
+      (recommendation) =>
+        Boolean(recommendation) && typeof recommendation === 'object',
+    )
+  )
 }
 
 function normalizeTitle(title: string): string {
@@ -329,7 +350,6 @@ async function callGeminiCandidates(params: {
   const participantSummary = params.participants.map((p) => {
     const moods = (p.mood_tags ?? []).map((id) => MOOD_LABELS[id] ?? id)
     return {
-      nickname: p.nickname,
       moods,
       craving: p.craving?.trim() || 'none',
       veto: p.veto?.trim() || 'none',
@@ -433,30 +453,53 @@ Rules:
     }
 
     const parsed = JSON.parse(rawText) as { candidates?: unknown[] }
-    if (!Array.isArray(parsed.candidates) || parsed.candidates.length === 0) {
+    if (!Array.isArray(parsed.candidates) || parsed.candidates.length !== 8) {
       return {
         ok: false,
         status: 502,
         code: 'AI_INVALID_RESPONSE',
-        message: 'No candidate movies were returned. Please retry.',
+        message: 'The recommendation engine returned an invalid candidate list. Please retry.',
       }
     }
 
-    const candidates: GeminiCandidate[] = parsed.candidates
-      .filter(
-        (item): item is Record<string, unknown> =>
-          Boolean(item) && typeof item === 'object',
-      )
-      .map((item) => ({
-        title: String(item.title ?? '').trim(),
-        releaseYear: Number(item.releaseYear ?? 0),
-        matchScore: Math.max(
-          0,
-          Math.min(100, Math.round(Number(item.matchScore ?? 75))),
-        ),
-        whyItFits: String(item.whyItFits ?? '').trim().slice(0, 240),
-      }))
-      .filter((item) => item.title.length > 0 && Number.isFinite(item.releaseYear))
+    const candidates: GeminiCandidate[] = []
+    for (const item of parsed.candidates) {
+      if (!item || typeof item !== 'object') {
+        return {
+          ok: false,
+          status: 502,
+          code: 'AI_INVALID_RESPONSE',
+          message: 'The recommendation engine returned an invalid candidate. Please retry.',
+        }
+      }
+
+      const candidate = item as Record<string, unknown>
+      if (
+        typeof candidate.title !== 'string' ||
+        !candidate.title.trim() ||
+        typeof candidate.releaseYear !== 'number' ||
+        !Number.isInteger(candidate.releaseYear) ||
+        typeof candidate.matchScore !== 'number' ||
+        !Number.isInteger(candidate.matchScore) ||
+        candidate.matchScore < 0 ||
+        candidate.matchScore > 100 ||
+        typeof candidate.whyItFits !== 'string'
+      ) {
+        return {
+          ok: false,
+          status: 502,
+          code: 'AI_INVALID_RESPONSE',
+          message: 'The recommendation engine returned invalid movie details. Please retry.',
+        }
+      }
+
+      candidates.push({
+        title: candidate.title.trim(),
+        releaseYear: candidate.releaseYear,
+        matchScore: candidate.matchScore,
+        whyItFits: candidate.whyItFits.trim().slice(0, 240),
+      })
+    }
 
     return { ok: true, candidates }
   } catch {
@@ -501,12 +544,12 @@ async function verifyCandidateOnTmdb(params: {
   const matched = results.find((item) => {
     const year = parseReleaseYear(item.release_date)
     if (!year) return false
-    const yearClose =
+    const yearMatches =
       params.candidate.releaseYear > 1880
-        ? Math.abs(year - params.candidate.releaseYear) <= 1
+        ? year === params.candidate.releaseYear
         : true
     return (
-      yearClose &&
+      yearMatches &&
       isConfidentTitleMatch(
         params.candidate.title,
         item.title,
@@ -522,7 +565,20 @@ async function verifyCandidateOnTmdb(params: {
     { headers },
   )
   if (!detailsRes.ok) return null
-  return (await detailsRes.json()) as TmdbDetailsResult
+  const details = (await detailsRes.json()) as TmdbDetailsResult
+  if (
+    details.id !== matched.id ||
+    !isConfidentTitleMatch(
+      params.candidate.title,
+      details.title,
+      details.original_title,
+    ) ||
+    parseReleaseYear(details.release_date) !==
+      params.candidate.releaseYear
+  ) {
+    return null
+  }
+  return details
 }
 
 function passesVetoFilters(
@@ -565,11 +621,11 @@ Deno.serve(async (req: Request) => {
     return errorResponse(405, 'METHOD_NOT_ALLOWED', 'Use POST for recommendations.')
   }
 
-  const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? ''
-  const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
-  const tmdbToken = Deno.env.get('TMDB_READ_ACCESS_TOKEN') ?? ''
-  const geminiApiKey = Deno.env.get('GEMINI_API_KEY') ?? ''
-  const geminiModel = Deno.env.get('GEMINI_MODEL') ?? ''
+  const supabaseUrl = Deno.env.get('SUPABASE_URL')?.trim() ?? ''
+  const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')?.trim() ?? ''
+  const tmdbToken = Deno.env.get('TMDB_READ_ACCESS_TOKEN')?.trim() ?? ''
+  const geminiApiKey = Deno.env.get('GEMINI_API_KEY')?.trim() ?? ''
+  const geminiModel = Deno.env.get('GEMINI_MODEL')?.trim() ?? ''
 
   if (
     !supabaseUrl ||
@@ -609,6 +665,13 @@ Deno.serve(async (req: Request) => {
       'Your guest session expired. Please refresh and try again.',
     )
   }
+  if (userData.user.is_anonymous !== true) {
+    return errorResponse(
+      403,
+      'ANONYMOUS_SESSION_REQUIRED',
+      'Use a guest session to reveal movies in this room.',
+    )
+  }
 
   let body: { roomId?: unknown; regenerate?: unknown }
   try {
@@ -618,7 +681,14 @@ Deno.serve(async (req: Request) => {
   }
 
   const roomId = typeof body.roomId === 'string' ? body.roomId.trim() : ''
-  const regenerate = Boolean(body.regenerate)
+  if (body.regenerate !== undefined && typeof body.regenerate !== 'boolean') {
+    return errorResponse(
+      400,
+      'INVALID_REQUEST',
+      'regenerate must be a boolean when provided.',
+    )
+  }
+  const regenerate = body.regenerate === true
   if (!roomId) {
     return errorResponse(400, 'INVALID_REQUEST', 'roomId is required.')
   }
@@ -824,11 +894,7 @@ Deno.serve(async (req: Request) => {
   }
 
   const nextGeneration = (room.recommendation_generation ?? 0) + 1
-  const revealedAt = new Date().toISOString()
-
-  const rowsToInsert = top3.map((movie, index) => ({
-    room_id: roomId,
-    generation: nextGeneration,
+  const recommendationsToStore = top3.map((movie, index) => ({
     rank: index + 1,
     tmdb_id: movie.tmdb_id,
     title: movie.title,
@@ -841,13 +907,45 @@ Deno.serve(async (req: Request) => {
     why_it_fits: movie.why_it_fits,
   }))
 
-  const { data: insertedRows, error: insertError } = await admin
-    .from('recommendations')
-    .insert(rowsToInsert)
-    .select('*')
-    .order('rank', { ascending: true })
+  const { data: storedGeneration, error: storeError } = await admin.rpc(
+    'store_recommendation_generation',
+    {
+      p_room_id: roomId,
+      p_expected_generation: room.recommendation_generation ?? 0,
+      p_recommendations: recommendationsToStore,
+    },
+  )
 
-  if (insertError || !insertedRows) {
+  if (storeError) {
+    const message = storeError.message.toUpperCase()
+    if (message.includes('GENERATION_LIMIT_REACHED')) {
+      return errorResponse(
+        429,
+        'GENERATION_LIMIT_REACHED',
+        `You've reached the limit of ${MAX_GENERATIONS_PER_ROOM} movie reveals for this room.`,
+      )
+    }
+    if (message.includes('COOLDOWN_ACTIVE')) {
+      return errorResponse(
+        429,
+        'COOLDOWN_ACTIVE',
+        'Please wait a few seconds before regenerating another batch.',
+      )
+    }
+    if (message.includes('GENERATION_CONFLICT')) {
+      return errorResponse(
+        409,
+        'GENERATION_CONFLICT',
+        'Another reveal just completed. Refresh the room and try again.',
+      )
+    }
+    if (message.includes('ROOM_EXPIRED') || message.includes('ROOM_NOT_FOUND')) {
+      return errorResponse(
+        410,
+        'ROOM_EXPIRED',
+        'This room is no longer available.',
+      )
+    }
     return errorResponse(
       500,
       'DB_ERROR',
@@ -855,26 +953,13 @@ Deno.serve(async (req: Request) => {
     )
   }
 
-  const { error: updateRoomError } = await admin
-    .from('rooms')
-    .update({
-      status: 'revealed',
-      recommendation_generation: nextGeneration,
-      revealed_at: revealedAt,
-    })
-    .eq('id', roomId)
-
-  if (updateRoomError) {
+  if (!isStoredGeneration(storedGeneration)) {
     return errorResponse(
       500,
       'DB_ERROR',
-      'Recommendations were saved, but the room status failed to update. Please retry.',
+      'The Top 3 picks were saved but could not be returned. Refresh the room to load them.',
     )
   }
 
-  return jsonResponse(200, {
-    generation: nextGeneration,
-    revealedAt,
-    recommendations: insertedRows,
-  })
+  return jsonResponse(200, storedGeneration)
 })

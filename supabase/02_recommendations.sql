@@ -39,6 +39,11 @@ for select
 to authenticated
 using (public.is_room_member(room_id));
 
+revoke all on public.recommendations from anon;
+revoke insert, update, delete on public.recommendations from authenticated;
+grant select on public.recommendations to authenticated;
+grant all on public.recommendations to service_role;
+
 -- 4. Realtime publication
 alter table public.recommendations replica identity full;
 
@@ -55,3 +60,126 @@ begin
   end if;
 end;
 $$;
+
+-- Commit a generation and its room state together so retries cannot leave
+-- orphaned recommendation rows or advance the room without its Top 3.
+create or replace function public.store_recommendation_generation(
+  p_room_id uuid,
+  p_expected_generation int,
+  p_recommendations jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_room public.rooms%rowtype;
+  v_next_generation int;
+  v_revealed_at timestamptz;
+begin
+  select *
+  into v_room
+  from public.rooms
+  where id = p_room_id
+  for update;
+
+  if not found then
+    raise exception 'ROOM_NOT_FOUND';
+  end if;
+
+  v_revealed_at := clock_timestamp();
+
+  if v_room.status = 'closed' or v_room.expires_at <= v_revealed_at then
+    raise exception 'ROOM_EXPIRED';
+  end if;
+
+  if p_expected_generation is null
+    or v_room.recommendation_generation <> p_expected_generation then
+    raise exception 'GENERATION_CONFLICT';
+  end if;
+
+  if v_room.recommendation_generation >= 5 then
+    raise exception 'GENERATION_LIMIT_REACHED';
+  end if;
+
+  if v_room.revealed_at is not null
+    and v_revealed_at < v_room.revealed_at + interval '10 seconds' then
+    raise exception 'COOLDOWN_ACTIVE';
+  end if;
+
+  if p_recommendations is null
+    or jsonb_typeof(p_recommendations) <> 'array'
+    or jsonb_array_length(p_recommendations) <> 3 then
+    raise exception 'INVALID_RECOMMENDATIONS';
+  end if;
+
+  v_next_generation := v_room.recommendation_generation + 1;
+
+  insert into public.recommendations (
+    room_id,
+    generation,
+    rank,
+    tmdb_id,
+    title,
+    release_year,
+    poster_url,
+    rating,
+    runtime_minutes,
+    genres,
+    match_score,
+    why_it_fits
+  )
+  select
+    p_room_id,
+    v_next_generation,
+    candidate.rank,
+    candidate.tmdb_id,
+    candidate.title,
+    candidate.release_year,
+    candidate.poster_url,
+    candidate.rating,
+    candidate.runtime_minutes,
+    candidate.genres,
+    candidate.match_score,
+    candidate.why_it_fits
+  from jsonb_to_recordset(p_recommendations) as candidate(
+    rank int,
+    tmdb_id int,
+    title text,
+    release_year int,
+    poster_url text,
+    rating numeric,
+    runtime_minutes int,
+    genres text[],
+    match_score int,
+    why_it_fits text
+  );
+
+  update public.rooms
+  set
+    status = 'revealed',
+    recommendation_generation = v_next_generation,
+    revealed_at = v_revealed_at
+  where id = p_room_id;
+
+  return jsonb_build_object(
+    'generation', v_next_generation,
+    'revealedAt', v_revealed_at,
+    'recommendations', coalesce(
+      (
+        select jsonb_agg(to_jsonb(recommendation) order by recommendation.rank)
+        from public.recommendations as recommendation
+        where recommendation.room_id = p_room_id
+          and recommendation.generation = v_next_generation
+      ),
+      '[]'::jsonb
+    )
+  );
+end;
+$$;
+
+revoke all on function public.store_recommendation_generation(uuid, int, jsonb)
+  from public, anon, authenticated;
+grant execute on function public.store_recommendation_generation(uuid, int, jsonb)
+  to service_role;

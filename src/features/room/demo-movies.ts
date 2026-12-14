@@ -227,14 +227,7 @@ export function generateDemoRecommendations(params: {
       !violatesDemoVeto(movie, vetoes),
   )
 
-  const pool =
-    eligible.length >= 3
-      ? eligible
-      : CURATED_DEMO_MOVIES.filter(
-          (movie) => !params.excludedTmdbIds.has(movie.tmdbId),
-        )
-
-  const scored = pool.map((movie) => {
+  const scored = eligible.map((movie) => {
     let score = 74
     for (const mood of movie.moods) {
       score += (moodCounts.get(mood) ?? 0) * 8

@@ -1010,6 +1010,14 @@ export async function revealMovies(params: {
       excludedTmdbIds: excluded,
     })
 
+    if (recommendations.length < 3) {
+      return {
+        ok: false,
+        error:
+          'Could not find 3 demo movies that respect every veto. Try softening a dealbreaker.',
+      }
+    }
+
     for (const rec of recommendations) {
       excluded.add(rec.tmdbId)
     }
