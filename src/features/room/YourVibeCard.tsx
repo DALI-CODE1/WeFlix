@@ -31,6 +31,7 @@ import type { MoodTag, ParticipantInput } from '@/types/room'
 
 interface YourVibeCardProps {
   lockedInput: ParticipantInput | null
+  isReadOnly?: boolean
   isSubmitting?: boolean
   errorMessage?: string | null
   onLockIn: (input: Omit<ParticipantInput, 'lockedAt'>) => Promise<void>
@@ -39,6 +40,7 @@ interface YourVibeCardProps {
 
 export function YourVibeCard({
   lockedInput,
+  isReadOnly = false,
   isSubmitting = false,
   errorMessage = null,
   onLockIn,
@@ -53,7 +55,7 @@ export function YourVibeCard({
   const [validationError, setValidationError] = useState<string | null>(null)
 
   const handleToggleMood = (tagId: MoodTag) => {
-    if (isSubmitting) return
+    if (isSubmitting || isReadOnly) return
     setValidationError(null)
 
     if (moodTags.includes(tagId)) {
@@ -73,7 +75,7 @@ export function YourVibeCard({
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (isSubmitting) return
+    if (isSubmitting || isReadOnly) return
 
     if (moodTags.length === 0) {
       setValidationError('Pick at least 1 mood tonight before locking in.')
@@ -90,7 +92,7 @@ export function YourVibeCard({
   }
 
   const handleStartEdit = async () => {
-    if (isSubmitting) return
+    if (isSubmitting || isReadOnly) return
     if (lockedInput) {
       setMoodTags(lockedInput.moodTags)
       setCraving(lockedInput.craving)
@@ -101,7 +103,11 @@ export function YourVibeCard({
     await onUnlock()
   }
 
-  if (lockedInput) {
+  if (lockedInput || isReadOnly) {
+    const displayMoods = lockedInput?.moodTags ?? []
+    const displayCraving = lockedInput?.craving ?? ''
+    const displayVeto = lockedInput?.veto ?? ''
+
     return (
       <Card className="border-emerald-500/25 bg-card/90 shadow-xl shadow-black/35 backdrop-blur-xl">
         <CardHeader className="pb-2">
@@ -115,55 +121,59 @@ export function YourVibeCard({
               className="gap-1 border-emerald-500/40 bg-emerald-500/12 text-emerald-300"
             >
               <CheckCircle2 className="size-3" />
-              Locked in
+              {isReadOnly ? 'Finalized' : 'Locked in'}
             </Badge>
           </div>
           <CardDescription>
-            Your picks are visible to the group. You can still tweak them anytime.
+            {isReadOnly
+              ? 'Vibe inputs are locked while Top 3 movie picks are revealed.'
+              : 'Your picks are visible to the group. You can still tweak them anytime.'}
           </CardDescription>
         </CardHeader>
 
         <CardContent className="space-y-4">
-          <div className="space-y-2">
-            <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              Mood Tonight
+          {displayMoods.length > 0 && (
+            <div className="space-y-2">
+              <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                Mood Tonight
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {displayMoods.map((tagId) => {
+                  const option = MOOD_TAG_MAP[tagId]
+                  const Icon = MOOD_TAG_ICONS[tagId]
+                  if (!option) return null
+                  return (
+                    <Badge
+                      key={tagId}
+                      variant="secondary"
+                      className="h-7 gap-1.5 border border-white/10 bg-white/8 px-2.5 text-xs font-medium text-foreground"
+                    >
+                      <Icon className="size-3.5 text-primary" />
+                      {option.label}
+                    </Badge>
+                  )
+                })}
+              </div>
             </div>
-            <div className="flex flex-wrap gap-2">
-              {lockedInput.moodTags.map((tagId) => {
-                const option = MOOD_TAG_MAP[tagId]
-                const Icon = MOOD_TAG_ICONS[tagId]
-                if (!option) return null
-                return (
-                  <Badge
-                    key={tagId}
-                    variant="secondary"
-                    className="h-7 gap-1.5 border border-white/10 bg-white/8 px-2.5 text-xs font-medium text-foreground"
-                  >
-                    <Icon className="size-3.5 text-primary" />
-                    {option.label}
-                  </Badge>
-                )
-              })}
-            </div>
-          </div>
+          )}
 
-          {lockedInput.craving && (
+          {displayCraving && (
             <div className="rounded-xl border border-white/10 bg-background/50 px-3 py-2.5">
               <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                 <Film className="size-3.5 text-primary" />
                 Craving / Pick
               </div>
-              <p className="mt-1 text-sm text-foreground">{lockedInput.craving}</p>
+              <p className="mt-1 text-sm text-foreground">{displayCraving}</p>
             </div>
           )}
 
-          {lockedInput.veto && (
+          {displayVeto && (
             <div className="rounded-xl border border-amber-500/30 bg-amber-500/8 px-3 py-2.5">
               <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-amber-300">
                 <Ban className="size-3.5" />
                 Hard Veto (Group Dealbreaker)
               </div>
-              <p className="mt-1 text-sm text-amber-100">{lockedInput.veto}</p>
+              <p className="mt-1 text-sm text-amber-100">{displayVeto}</p>
             </div>
           )}
 
@@ -173,26 +183,28 @@ export function YourVibeCard({
             </p>
           )}
 
-          <Button
-            type="button"
-            variant="outline"
-            size="lg"
-            disabled={isSubmitting}
-            onClick={handleStartEdit}
-            className="min-h-[44px] w-full border-white/15 font-medium hover:bg-white/5"
-          >
-            {isSubmitting ? (
-              <>
-                <Loader2 className="size-4 animate-spin" />
-                Unlocking...
-              </>
-            ) : (
-              <>
-                <Pencil className="size-4" />
-                Edit my vibe
-              </>
-            )}
-          </Button>
+          {!isReadOnly && (
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              disabled={isSubmitting}
+              onClick={handleStartEdit}
+              className="min-h-[44px] w-full border-white/15 font-medium hover:bg-white/5"
+            >
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  Unlocking...
+                </>
+              ) : (
+                <>
+                  <Pencil className="size-4" />
+                  Edit my vibe
+                </>
+              )}
+            </Button>
+          )}
         </CardContent>
       </Card>
     )
