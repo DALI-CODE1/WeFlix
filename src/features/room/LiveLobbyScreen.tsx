@@ -28,8 +28,15 @@ import {
 import { Progress } from '@/components/ui/progress'
 import { GROUP_VIBE_MAP, MOOD_TAG_MAP } from '@/features/room/constants'
 import { MOOD_TAG_ICONS } from '@/features/room/mood-icons'
+import {
+  MovieRevealSection,
+  RevealLoadingCard,
+} from '@/features/room/MovieRevealSection'
 import { YourVibeCard } from '@/features/room/YourVibeCard'
-import { buildInviteLink } from '@/lib/room-store'
+import {
+  MAX_RECOMMENDATION_GENERATIONS,
+  buildInviteLink,
+} from '@/lib/room-store'
 import { cn } from '@/lib/utils'
 import {
   getParticipantStatus,
@@ -42,12 +49,15 @@ interface LiveLobbyScreenProps {
   currentParticipantId: string
   isRealtimeMode: boolean
   isSyncingVibe?: boolean
+  isRevealing?: boolean
   isLeaving?: boolean
   vibeError?: string | null
+  revealError?: string | null
   syncError?: string | null
   onRetrySync?: () => Promise<void>
   onLockInVibe: (input: Omit<ParticipantInput, 'lockedAt'>) => Promise<void>
   onUnlockVibe: () => Promise<void>
+  onRevealMovies: (regenerate?: boolean) => Promise<void>
   onLeaveRoom: () => Promise<void>
 }
 
@@ -82,12 +92,15 @@ export function LiveLobbyScreen({
   currentParticipantId,
   isRealtimeMode,
   isSyncingVibe = false,
+  isRevealing = false,
   isLeaving = false,
   vibeError = null,
+  revealError = null,
   syncError = null,
   onRetrySync,
   onLockInVibe,
   onUnlockVibe,
+  onRevealMovies,
   onLeaveRoom,
 }: LiveLobbyScreenProps) {
   const [copied, setCopied] = useState(false)
@@ -97,6 +110,13 @@ export function LiveLobbyScreen({
   const currentParticipant = room.participants.find(
     (participant) => participant.id === currentParticipantId,
   )
+  const hostParticipant = room.participants.find(
+    (participant) => participant.isHost,
+  )
+  const isHost = Boolean(currentParticipant?.isHost)
+  const isRevealed =
+    room.status === 'revealed' && room.recommendations.length > 0
+
   const lockedCount = room.participants.filter(
     (participant) => getParticipantStatus(participant) === 'ready',
   ).length
@@ -157,7 +177,7 @@ export function LiveLobbyScreen({
           type="button"
           variant="ghost"
           size="sm"
-          disabled={isLeaving}
+          disabled={isLeaving || isRevealing}
           onClick={() => void onLeaveRoom()}
           className="min-h-[44px] px-3 text-muted-foreground hover:text-foreground"
         >
@@ -258,45 +278,75 @@ export function LiveLobbyScreen({
         </CardContent>
       </Card>
 
+      {isRevealed ? (
+        <MovieRevealSection
+          recommendations={room.recommendations}
+          generation={room.recommendationGeneration}
+          maxGenerations={MAX_RECOMMENDATION_GENERATIONS}
+          isHost={isHost}
+          isRegenerating={isRevealing}
+          errorMessage={revealError}
+          onRegenerate={() => onRevealMovies(true)}
+        />
+      ) : (
+        allLockedIn &&
+        (isRevealing ? (
+          <RevealLoadingCard />
+        ) : (
+          <Card className="border-emerald-500/35 bg-gradient-to-br from-emerald-500/15 via-card/90 to-primary/10 shadow-xl shadow-black/40">
+            <CardContent className="space-y-3 pt-4">
+              <div className="flex items-start gap-3">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-emerald-400/35 bg-emerald-500/20 text-emerald-300">
+                  <PartyPopper className="size-4" />
+                </span>
+                <div className="space-y-0.5">
+                  <h2 className="text-sm font-semibold text-foreground">
+                    Everyone is locked in
+                  </h2>
+                  <p className="text-xs text-muted-foreground">
+                    {isHost
+                      ? `All ${totalCount} ${totalCount === 1 ? 'person has' : 'people have'} shared their moods and vetoes. Ready to reveal.`
+                      : `Waiting for ${hostParticipant?.nickname ?? 'the host'} to reveal your Top 3 movies...`}
+                  </p>
+                </div>
+              </div>
+
+              {revealError && (
+                <div
+                  role="alert"
+                  className="flex items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+                >
+                  <AlertCircle className="size-4 shrink-0" />
+                  <span>{revealError}</span>
+                </div>
+              )}
+
+              {isHost && (
+                <Button
+                  type="button"
+                  size="lg"
+                  disabled={isRevealing || isLeaving}
+                  onClick={() => void onRevealMovies(false)}
+                  className="min-h-[44px] w-full font-semibold"
+                >
+                  <Sparkles className="size-4" />
+                  {revealError ? 'Retry reveal' : 'Reveal our movies'}
+                </Button>
+              )}
+            </CardContent>
+          </Card>
+        ))
+      )}
+
       {currentParticipant && (
         <YourVibeCard
           lockedInput={currentParticipant.input}
-          isSubmitting={isSyncingVibe || isLeaving}
+          isReadOnly={isRevealed}
+          isSubmitting={isSyncingVibe || isLeaving || isRevealing}
           errorMessage={vibeError}
           onLockIn={onLockInVibe}
           onUnlock={onUnlockVibe}
         />
-      )}
-
-      {allLockedIn && (
-        <Card className="border-emerald-500/35 bg-gradient-to-br from-emerald-500/15 via-card/90 to-primary/10 shadow-xl shadow-black/40">
-          <CardContent className="space-y-3 pt-4">
-            <div className="flex items-start gap-3">
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-emerald-400/35 bg-emerald-500/20 text-emerald-300">
-                <PartyPopper className="size-4" />
-              </span>
-              <div className="space-y-0.5">
-                <h2 className="text-sm font-semibold text-foreground">
-                  Everyone is locked in
-                </h2>
-                <p className="text-xs text-muted-foreground">
-                  All {totalCount} {totalCount === 1 ? 'person has' : 'people have'}{' '}
-                  shared their moods and vetoes.
-                </p>
-              </div>
-            </div>
-
-            <Button
-              type="button"
-              disabled
-              size="lg"
-              className="min-h-[44px] w-full font-semibold"
-            >
-              <Sparkles className="size-4" />
-              Reveal movies (coming next milestone)
-            </Button>
-          </CardContent>
-        </Card>
       )}
 
       <Card className="border-white/10 bg-card/85 backdrop-blur-xl">

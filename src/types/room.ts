@@ -6,6 +6,8 @@ export type DbGroupVibe =
   | 'family'
   | 'mixed-group'
 
+export type RoomStatus = 'lobby' | 'revealed' | 'closed'
+
 export type ParticipantStatus = 'waiting' | 'ready'
 
 export type MoodTag =
@@ -31,13 +33,34 @@ export interface Participant {
   input: ParticipantInput | null
 }
 
+export interface MovieRecommendation {
+  id: string
+  roomId: string
+  generation: number
+  rank: number
+  tmdbId: number
+  title: string
+  releaseYear: number | null
+  posterUrl: string | null
+  rating: number | null
+  runtimeMinutes: number | null
+  genres: string[]
+  matchScore: number
+  whyItFits: string
+  isDemo?: boolean
+}
+
 export interface RoomSession {
   id: string
   code: string
   vibe: GroupVibe
+  status: RoomStatus
+  recommendationGeneration: number
+  revealedAt: string | null
   createdAt: number
   updatedAt: number
   participants: Participant[]
+  recommendations: MovieRecommendation[]
 }
 
 export interface ActiveMembership {

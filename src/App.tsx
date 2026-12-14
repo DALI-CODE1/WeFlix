@@ -11,6 +11,7 @@ import {
   lockInVibe,
   normalizeRoomCode,
   restoreSession,
+  revealMovies,
   saveMembership,
   subscribeToRoom,
   unlockVibe,
@@ -52,8 +53,10 @@ export function App() {
   const [session, setSession] = useState<ActiveSessionState | null>(null)
   const [isRestoring, setIsRestoring] = useState(true)
   const [isSyncingVibe, setIsSyncingVibe] = useState(false)
+  const [isRevealing, setIsRevealing] = useState(false)
   const [isLeaving, setIsLeaving] = useState(false)
   const [vibeError, setVibeError] = useState<string | null>(null)
+  const [revealError, setRevealError] = useState<string | null>(null)
   const [syncError, setSyncError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -119,6 +122,7 @@ export function App() {
     }
 
     setVibeError(null)
+    setRevealError(null)
     setSyncError(null)
     updateUrlRoomParam(result.data.room.code, result.data.room.vibe)
     setSession(result.data)
@@ -140,6 +144,7 @@ export function App() {
     }
 
     setVibeError(null)
+    setRevealError(null)
     setSyncError(null)
     updateUrlRoomParam(result.data.room.code, result.data.room.vibe)
     setSession(result.data)
@@ -182,10 +187,33 @@ export function App() {
     setSession({ ...session, room: result.data })
   }
 
+  const handleRevealMovies = async (regenerate = false): Promise<void> => {
+    if (!session || isRevealing) return
+    setRevealError(null)
+    setIsRevealing(true)
+    const result = await revealMovies({
+      roomId: session.room.id,
+      roomCode: session.room.code,
+      participantId: session.participantId,
+      regenerate,
+    })
+    setIsRevealing(false)
+
+    if (!result.ok) {
+      setRevealError(result.error)
+      return
+    }
+
+    setSyncError(null)
+    setRevealError(null)
+    setSession({ ...session, room: result.data })
+  }
+
   const handleLeaveRoom = async (): Promise<void> => {
     if (!session || isLeaving) return
     setSyncError(null)
     setVibeError(null)
+    setRevealError(null)
     setIsLeaving(true)
     const result = await leaveRoom({
       roomId: session.room.id,
@@ -247,12 +275,15 @@ export function App() {
             currentParticipantId={session.participantId}
             isRealtimeMode={isSupabaseConfigured}
             isSyncingVibe={isSyncingVibe}
+            isRevealing={isRevealing}
             isLeaving={isLeaving}
             vibeError={vibeError}
+            revealError={revealError}
             syncError={syncError}
             onRetrySync={handleRetrySync}
             onLockInVibe={handleLockInVibe}
             onUnlockVibe={handleUnlockVibe}
+            onRevealMovies={handleRevealMovies}
             onLeaveRoom={handleLeaveRoom}
           />
         ) : (

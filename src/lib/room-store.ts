@@ -3,15 +3,18 @@ import {
   MAX_TEXT_INPUT_LENGTH,
   MOOD_TAG_MAP,
 } from '@/features/room/constants'
+import { generateDemoRecommendations } from '@/features/room/demo-movies'
 import { isSupabaseConfigured, supabase } from '@/lib/supabase'
 import type {
   ActiveMembership,
   DbGroupVibe,
   GroupVibe,
   MoodTag,
+  MovieRecommendation,
   Participant,
   ParticipantInput,
   RoomSession,
+  RoomStatus,
 } from '@/types/room'
 
 const ROOMS_STORAGE_KEY = 'weflix:rooms:v1'
@@ -19,6 +22,8 @@ const LOCAL_MEMBERSHIP_KEY = 'weflix:membership:v1'
 const SUPABASE_MEMBERSHIP_KEY = 'weflix:supabase-membership:v1'
 const SYNC_CHANNEL_NAME = 'weflix:room-sync:v1'
 const SAME_TAB_EVENT = 'weflix:rooms-updated'
+
+export const MAX_RECOMMENDATION_GENERATIONS = 5
 
 // Excludes visually ambiguous characters (0/O, 1/I/L) for easy group code sharing.
 const CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'
@@ -42,7 +47,9 @@ interface RoomRow {
   code: string
   group_vibe: DbGroupVibe
   host_id: string
-  status: 'lobby' | 'revealed' | 'closed'
+  status: RoomStatus
+  recommendation_generation: number | null
+  revealed_at: string | null
   created_at: string
   expires_at: string
   updated_at: string
@@ -62,11 +69,32 @@ interface ParticipantRow {
   updated_at: string
 }
 
+interface RecommendationRow {
+  id: string
+  room_id: string
+  generation: number
+  rank: number
+  tmdb_id: number
+  title: string
+  release_year: number | null
+  poster_url: string | null
+  rating: number | string | null
+  runtime_minutes: number | null
+  genres: string[] | null
+  match_score: number
+  why_it_fits: string
+  created_at: string
+}
+
 interface RoomRpcResult {
   roomId: string
   code: string
   groupVibe: DbGroupVibe
   participantId: string
+}
+
+interface LocalStoredRoom extends RoomSession {
+  revealedHistoryTmdbIds?: number[]
 }
 
 export type StoreResult<T> =
@@ -113,9 +141,36 @@ function sanitizeMoodTags(rawTags: string[] | null | undefined): MoodTag[] {
   return Array.from(new Set(valid)).slice(0, MAX_MOOD_TAGS)
 }
 
+function mapRecommendationRow(row: RecommendationRow): MovieRecommendation {
+  const numericRating =
+    row.rating === null || row.rating === undefined
+      ? null
+      : Number(row.rating)
+
+  return {
+    id: row.id,
+    roomId: row.room_id,
+    generation: row.generation,
+    rank: row.rank,
+    tmdbId: row.tmdb_id,
+    title: row.title,
+    releaseYear: row.release_year,
+    posterUrl: row.poster_url,
+    rating:
+      numericRating !== null && Number.isFinite(numericRating)
+        ? numericRating
+        : null,
+    runtimeMinutes: row.runtime_minutes,
+    genres: Array.isArray(row.genres) ? row.genres : [],
+    matchScore: row.match_score,
+    whyItFits: row.why_it_fits,
+  }
+}
+
 function mapRoomRowsToSession(
   roomRow: RoomRow,
   participantRows: ParticipantRow[],
+  recommendationRows: RecommendationRow[] = [],
 ): RoomSession {
   const participants: Participant[] = participantRows
     .slice()
@@ -135,13 +190,22 @@ function mapRoomRowsToSession(
         : null,
     }))
 
+  const recommendations = recommendationRows
+    .slice()
+    .sort((a, b) => a.rank - b.rank)
+    .map(mapRecommendationRow)
+
   return {
     id: roomRow.id,
     code: roomRow.code,
     vibe: mapGroupVibeFromDb(roomRow.group_vibe),
+    status: roomRow.status,
+    recommendationGeneration: roomRow.recommendation_generation ?? 0,
+    revealedAt: roomRow.revealed_at ?? null,
     createdAt: Date.parse(roomRow.created_at) || Date.now(),
     updatedAt: Date.parse(roomRow.updated_at) || Date.now(),
     participants,
+    recommendations,
   }
 }
 
@@ -207,6 +271,38 @@ function mapSupabaseError(
   }
 
   return fallback
+}
+
+function mapEdgeFunctionError(
+  code: string | undefined,
+  serverMessage: string | undefined,
+): string {
+  switch (code) {
+    case 'CONFIG_MISSING':
+      return 'Movie recommendations are not configured yet on the server. Ask the host to verify Edge Function secrets.'
+    case 'QUOTA_EXCEEDED':
+      return 'AI movie quota is temporarily busy. Please wait a moment and tap retry.'
+    case 'GENERATION_LIMIT_REACHED':
+      return `This room reached the maximum of ${MAX_RECOMMENDATION_GENERATIONS} movie reveals.`
+    case 'COOLDOWN_ACTIVE':
+      return serverMessage || 'Please wait a few seconds before regenerating.'
+    case 'NOT_ALL_LOCKED':
+      return 'Everyone in the room must lock in their vibe before revealing.'
+    case 'HOST_ONLY':
+      return 'Only the room host can reveal or regenerate movie picks.'
+    case 'ROOM_EXPIRED':
+    case 'ROOM_NOT_FOUND':
+      return serverMessage || 'This room is no longer available.'
+    case 'INSUFFICIENT_VERIFIED_MATCHES':
+      return 'Could not verify 3 real movies matching every veto. Try retrying or softening a dealbreaker.'
+    case 'UNAUTHORIZED':
+      return 'Your guest session expired. Please refresh and try again.'
+    default:
+      return (
+        serverMessage ||
+        'Could not generate movie picks right now. Please try again.'
+      )
+  }
 }
 
 async function ensureAnonymousSession(): Promise<StoreResult<{ userId: string }>> {
@@ -289,9 +385,31 @@ export async function fetchRoomById(
       return { ok: true, data: null }
     }
 
+    const currentGeneration = roomData.recommendation_generation ?? 0
+    let recRows: RecommendationRow[] = []
+
+    if (currentGeneration > 0) {
+      const { data: recsData, error: recsError } = await supabase
+        .from('recommendations')
+        .select('*')
+        .eq('room_id', roomId)
+        .eq('generation', currentGeneration)
+        .order('rank', { ascending: true })
+        .returns<RecommendationRow[]>()
+
+      if (recsError) {
+        return {
+          ok: false,
+          error: mapSupabaseError(recsError, 'Could not load movie recommendations. Please retry.'),
+        }
+      }
+
+      recRows = recsData ?? []
+    }
+
     return {
       ok: true,
-      data: mapRoomRowsToSession(roomData, partData ?? []),
+      data: mapRoomRowsToSession(roomData, partData ?? [], recRows),
     }
   } catch {
     return {
@@ -315,20 +433,29 @@ function normalizeLocalParticipant(raw: Participant): Participant {
   }
 }
 
-function readLocalRoomsMap(): Record<string, RoomSession> {
+function readLocalRoomsMap(): Record<string, LocalStoredRoom> {
   try {
     const raw = window.localStorage.getItem(ROOMS_STORAGE_KEY)
     if (!raw) return {}
-    const parsed = JSON.parse(raw) as Record<string, RoomSession>
+    const parsed = JSON.parse(raw) as Record<string, LocalStoredRoom>
     if (!parsed || typeof parsed !== 'object') return {}
 
-    const normalized: Record<string, RoomSession> = {}
+    const normalized: Record<string, LocalStoredRoom> = {}
     for (const [code, room] of Object.entries(parsed)) {
       if (!room || !Array.isArray(room.participants)) continue
       normalized[code] = {
         ...room,
         id: room.id ?? code,
+        status: room.status ?? 'lobby',
+        recommendationGeneration: room.recommendationGeneration ?? 0,
+        revealedAt: room.revealedAt ?? null,
         participants: room.participants.map(normalizeLocalParticipant),
+        recommendations: Array.isArray(room.recommendations)
+          ? room.recommendations
+          : [],
+        revealedHistoryTmdbIds: Array.isArray(room.revealedHistoryTmdbIds)
+          ? room.revealedHistoryTmdbIds
+          : [],
       }
     }
     return normalized
@@ -350,7 +477,7 @@ function broadcastLocalRoomUpdate(roomCode: string): void {
 }
 
 function writeLocalRoomsMap(
-  rooms: Record<string, RoomSession>,
+  rooms: Record<string, LocalStoredRoom>,
   changedRoomCode: string,
 ): void {
   window.localStorage.setItem(ROOMS_STORAGE_KEY, JSON.stringify(rooms))
@@ -372,9 +499,9 @@ function getLocalRoom(code: string): RoomSession | null {
 }
 
 function findLocalRoomForParticipant(
-  rooms: Record<string, RoomSession>,
+  rooms: Record<string, LocalStoredRoom>,
   participantId: string,
-): RoomSession | null {
+): LocalStoredRoom | null {
   const saved = getSavedMembership()
   if (saved?.participantId === participantId) {
     const candidate = rooms[normalizeRoomCode(saved.roomCode)]
@@ -495,13 +622,18 @@ export async function createRoom(params: {
       input: null,
     }
 
-    const room: RoomSession = {
+    const room: LocalStoredRoom = {
       id: code,
       code,
       vibe: params.vibe,
+      status: 'lobby',
+      recommendationGeneration: 0,
+      revealedAt: null,
       createdAt: now,
       updatedAt: now,
       participants: [participant],
+      recommendations: [],
+      revealedHistoryTmdbIds: [],
     }
 
     rooms[code] = room
@@ -598,13 +730,18 @@ export async function joinRoom(params: {
         input: null,
       }
 
-      const hydratedRoom: RoomSession = {
+      const hydratedRoom: LocalStoredRoom = {
         id: normalizedCode,
         code: normalizedCode,
         vibe: params.fallbackVibe,
+        status: 'lobby',
+        recommendationGeneration: 0,
+        revealedAt: null,
         createdAt: now,
         updatedAt: now,
         participants: [participant],
+        recommendations: [],
+        revealedHistoryTmdbIds: [],
       }
 
       rooms[normalizedCode] = hydratedRoom
@@ -625,7 +762,7 @@ export async function joinRoom(params: {
       input: null,
     }
 
-    const updatedRoom: RoomSession = {
+    const updatedRoom: LocalStoredRoom = {
       ...existing,
       updatedAt: now,
       participants: [...existing.participants, participant],
@@ -705,8 +842,11 @@ export async function lockInVibe(
     if (!room) {
       return { ok: false, error: 'Room session no longer exists.' }
     }
+    if (room.status === 'revealed') {
+      return { ok: false, error: 'Vibes are read-only once movies are revealed.' }
+    }
 
-    const updatedRoom: RoomSession = {
+    const updatedRoom: LocalStoredRoom = {
       ...room,
       updatedAt: Date.now(),
       participants: room.participants.map((member) =>
@@ -771,8 +911,11 @@ export async function unlockVibe(
     if (!room) {
       return { ok: false, error: 'Room session no longer exists.' }
     }
+    if (room.status === 'revealed') {
+      return { ok: false, error: 'Vibes are read-only once movies are revealed.' }
+    }
 
-    const updatedRoom: RoomSession = {
+    const updatedRoom: LocalStoredRoom = {
       ...room,
       updatedAt: Date.now(),
       participants: room.participants.map((member) =>
@@ -818,6 +961,128 @@ export async function unlockVibe(
     return {
       ok: false,
       error: 'Connection issue while unlocking. Please try again.',
+    }
+  }
+}
+
+export async function revealMovies(params: {
+  roomId: string
+  roomCode: string
+  participantId: string
+  regenerate?: boolean
+}): Promise<StoreResult<RoomSession>> {
+  if (!supabase) {
+    const normalizedCode = normalizeRoomCode(params.roomCode)
+    const rooms = readLocalRoomsMap()
+    const room = rooms[normalizedCode]
+    if (!room) {
+      return { ok: false, error: 'We could not find that room.' }
+    }
+
+    const caller = room.participants.find((p) => p.id === params.participantId)
+    if (!caller?.isHost) {
+      return { ok: false, error: 'Only the room host can reveal or regenerate movies.' }
+    }
+
+    const allLocked =
+      room.participants.length > 0 &&
+      room.participants.every((p) => p.input !== null)
+    if (!allLocked) {
+      return {
+        ok: false,
+        error: 'Everyone in the room must lock in their vibe before revealing.',
+      }
+    }
+
+    if (room.recommendationGeneration >= MAX_RECOMMENDATION_GENERATIONS) {
+      return {
+        ok: false,
+        error: `This room reached the maximum of ${MAX_RECOMMENDATION_GENERATIONS} movie reveals.`,
+      }
+    }
+
+    const nextGeneration = room.recommendationGeneration + 1
+    const excluded = new Set(room.revealedHistoryTmdbIds ?? [])
+    const recommendations = generateDemoRecommendations({
+      roomId: room.id,
+      generation: nextGeneration,
+      participants: room.participants,
+      excludedTmdbIds: excluded,
+    })
+
+    if (recommendations.length < 3) {
+      return {
+        ok: false,
+        error:
+          'Could not find 3 demo movies that respect every veto. Try softening a dealbreaker.',
+      }
+    }
+
+    for (const rec of recommendations) {
+      excluded.add(rec.tmdbId)
+    }
+
+    const nowIso = new Date().toISOString()
+    const updatedRoom: LocalStoredRoom = {
+      ...room,
+      status: 'revealed',
+      recommendationGeneration: nextGeneration,
+      revealedAt: nowIso,
+      updatedAt: Date.now(),
+      recommendations,
+      revealedHistoryTmdbIds: Array.from(excluded),
+    }
+
+    rooms[normalizedCode] = updatedRoom
+    writeLocalRoomsMap(rooms, normalizedCode)
+    return { ok: true, data: updatedRoom }
+  }
+
+  try {
+    const { error } = await supabase.functions.invoke('recommend-movies', {
+      body: {
+        roomId: params.roomId,
+        regenerate: Boolean(params.regenerate),
+      },
+    })
+
+    if (error) {
+      let code: string | undefined
+      let message: string | undefined
+      const maybeContext = (error as { context?: Response }).context
+      if (maybeContext && typeof maybeContext.json === 'function') {
+        try {
+          const errBody = (await maybeContext.json()) as {
+            error?: string
+            message?: string
+          }
+          code = errBody?.error
+          message = errBody?.message
+        } catch {
+          // Ignore JSON parse failures on non-JSON error responses.
+        }
+      }
+      return {
+        ok: false,
+        error: mapEdgeFunctionError(code, message ?? error.message),
+      }
+    }
+
+    const roomResult = await fetchRoomById(params.roomId)
+    if (!roomResult.ok || !roomResult.data) {
+      return {
+        ok: false,
+        error: roomResult.ok
+          ? 'This room is no longer available.'
+          : roomResult.error,
+      }
+    }
+
+    return { ok: true, data: roomResult.data }
+  } catch {
+    return {
+      ok: false,
+      error: 'Connection issue while revealing movies. Please retry.',
     }
   }
 }
@@ -977,6 +1242,18 @@ export function subscribeToRoom(params: {
         schema: 'public',
         table: 'rooms',
         filter: `id=eq.${roomId}`,
+      },
+      () => {
+        void refetch()
+      },
+    )
+    .on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'recommendations',
+        filter: `room_id=eq.${roomId}`,
       },
       () => {
         void refetch()
