@@ -2,13 +2,13 @@ import { useEffect, useState } from 'react'
 import { Loader2, LogOut } from 'lucide-react'
 import { WeFlixLogo } from '@/components/WeFlixLogo'
 import { ArcIntroScreen } from '@/features/onboarding/ArcIntroScreen'
+import { GuestWizardScreen } from '@/features/onboarding/GuestWizardScreen'
 import { HostWizardScreen } from '@/features/onboarding/HostWizardScreen'
 import { IntroSplash } from '@/features/onboarding/IntroSplash'
 import { RoleChoiceScreen } from '@/features/onboarding/RoleChoiceScreen'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { GROUP_VIBE_MAP } from '@/features/room/constants'
-import { HomeSetupScreen } from '@/features/room/HomeSetupScreen'
 import { LiveLobbyScreen } from '@/features/room/LiveLobbyScreen'
 import {
   createRoom,
@@ -410,11 +410,10 @@ export function App() {
             onCreateRoom={handleCreateRoom}
           />
         ) : (
-          <HomeSetupScreen
+          <GuestWizardScreen
             initialRoomCode={inviteParams.roomCode}
             initialInviteVibe={inviteParams.vibe}
-            isRealtimeMode={isSupabaseConfigured}
-            onCreateRoom={handleCreateRoom}
+            onBackToRoleChoice={() => setEntryView('role')}
             onJoinRoom={handleJoinRoom}
           />
         )}
