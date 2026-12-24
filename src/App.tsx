@@ -3,6 +3,7 @@ import { Loader2, LogOut } from 'lucide-react'
 import { WeFlixLogo } from '@/components/WeFlixLogo'
 import { ArcIntroScreen } from '@/features/onboarding/ArcIntroScreen'
 import { IntroSplash } from '@/features/onboarding/IntroSplash'
+import { RoleChoiceScreen } from '@/features/onboarding/RoleChoiceScreen'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { GROUP_VIBE_MAP } from '@/features/room/constants'
@@ -70,6 +71,9 @@ export function App() {
   const [showSplash, setShowSplash] = useState(false)
   const [splashWithSound, setSplashWithSound] = useState(false)
   const [showArcIntro, setShowArcIntro] = useState(false)
+  const [entryView, setEntryView] = useState<'role' | 'setup'>(() =>
+    inviteParams.roomCode ? 'setup' : 'role',
+  )
   const [isSyncingVibe, setIsSyncingVibe] = useState(false)
   const [isRevealing, setIsRevealing] = useState(false)
   const [isLeaving, setIsLeaving] = useState(false)
@@ -390,6 +394,14 @@ export function App() {
               setSplashWithSound(true)
               setShowSplash(true)
             }}
+          />
+        ) : entryView === 'role' ? (
+          <RoleChoiceScreen
+            isRealtimeMode={isSupabaseConfigured}
+            onSelectHost={() => setEntryView('setup')}
+            onSelectGuest={() => setEntryView('setup')}
+            onBackToIntro={() => setShowArcIntro(true)}
+            onReplayIntro={() => setShowArcIntro(true)}
           />
         ) : (
           <HomeSetupScreen
