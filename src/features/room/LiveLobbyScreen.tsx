@@ -30,6 +30,7 @@ import {
   MovieRevealSection,
   RevealLoadingCard,
 } from '@/features/room/MovieRevealSection'
+import { getLobbyMascotQuip } from '@/features/room/mascot-quips'
 import {
   RoomMascot,
   type MascotReaction,
@@ -155,6 +156,7 @@ export function LiveLobbyScreen({
   const progressPercent =
     totalCount > 0 ? Math.round((lockedCount / totalCount) * 100) : 0
   const allLockedIn = totalCount > 0 && lockedCount === totalCount
+  const lobbyQuip = getLobbyMascotQuip(room)
 
   const resetSleepTimer = useCallback(() => {
     setIsSleeping(false)
@@ -607,29 +609,37 @@ export function LiveLobbyScreen({
             maxGenerations={MAX_RECOMMENDATION_GENERATIONS}
             isHost={isHost}
             isRegenerating={isRevealing}
-            compactMascot={!isDesktop}
             errorMessage={revealError}
             onRegenerate={() => onRevealMovies(true)}
           />
         ) : (
           <>
-            {!isRevealing && (
-              <Card className="border-white/10 bg-gradient-to-b from-card/90 to-zinc-950/90 shadow-xl shadow-black/40 backdrop-blur-xl">
-                <CardContent className="py-3 lg:py-7">
-                  <RoomMascot
-                    state={draftReaction?.state ?? groupMascotStatus.state}
-                    reaction={draftReaction?.reaction ?? null}
-                    compact={!isDesktop}
-                    onWake={resetSleepTimer}
-                    message={draftReaction?.message ?? groupMascotStatus.message}
-                  />
-                </CardContent>
-              </Card>
-            )}
+            <Card className="border-white/10 bg-gradient-to-b from-card/90 to-zinc-950/90 shadow-xl shadow-black/40 backdrop-blur-xl">
+              <CardContent className="py-3 lg:py-7">
+                <RoomMascot
+                  state={
+                    isRevealing
+                      ? 'working'
+                      : draftReaction?.state ?? groupMascotStatus.state
+                  }
+                  reaction={isRevealing ? null : draftReaction?.reaction ?? null}
+                  compact={!isDesktop}
+                  onWake={resetSleepTimer}
+                  message={
+                    draftReaction?.message ??
+                    (isRevealing
+                      ? "Working through everyone's picks…"
+                      : revealError
+                        ? groupMascotStatus.message
+                        : `${groupMascotStatus.message} ${lobbyQuip}`)
+                  }
+                />
+              </CardContent>
+            </Card>
 
             {allLockedIn &&
               (isRevealing ? (
-                <RevealLoadingCard compact={!isDesktop} />
+                <RevealLoadingCard />
               ) : (
                 <Card className="border-emerald-500/35 bg-gradient-to-br from-emerald-500/15 via-card/90 to-primary/10 shadow-xl shadow-black/40">
                   <CardContent className="space-y-3 pt-4">
