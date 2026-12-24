@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   AlertCircle,
   Ban,
@@ -30,8 +30,15 @@ import {
   MovieRevealSection,
   RevealLoadingCard,
 } from '@/features/room/MovieRevealSection'
-import { RoomMascot } from '@/features/room/RoomMascot'
-import { YourVibeCard } from '@/features/room/YourVibeCard'
+import {
+  RoomMascot,
+  type MascotReaction,
+  type RoomMascotState,
+} from '@/features/room/RoomMascot'
+import {
+  YourVibeCard,
+  type MascotDraftSignal,
+} from '@/features/room/YourVibeCard'
 import {
   MAX_RECOMMENDATION_GENERATIONS,
   buildInviteLink,
@@ -104,6 +111,12 @@ export function LiveLobbyScreen({
     if (typeof window === 'undefined' || !window.matchMedia) return true
     return window.matchMedia('(min-width: 1024px)').matches
   })
+  const [draftReaction, setDraftReaction] = useState<{
+    state: RoomMascotState
+    reaction: MascotReaction | null
+    message?: string
+  } | null>(null)
+  const reactionTimerRef = useRef<number>(0)
   const vibeMeta = GROUP_VIBE_MAP[room.vibe]
 
   useEffect(() => {
@@ -112,6 +125,10 @@ export function LiveLobbyScreen({
     const onChange = () => setIsDesktop(mq.matches)
     mq.addEventListener('change', onChange)
     return () => mq.removeEventListener('change', onChange)
+  }, [])
+
+  useEffect(() => {
+    return () => window.clearTimeout(reactionTimerRef.current)
   }, [])
 
   const currentParticipant = room.participants.find(
@@ -131,6 +148,91 @@ export function LiveLobbyScreen({
   const progressPercent =
     totalCount > 0 ? Math.round((lockedCount / totalCount) * 100) : 0
   const allLockedIn = totalCount > 0 && lockedCount === totalCount
+
+  const handleMascotSignal = useCallback(
+    (signal: MascotDraftSignal) => {
+      window.clearTimeout(reactionTimerRef.current)
+
+      if (signal.kind === 'cleared' || signal.kind === 'unlocked') {
+        setDraftReaction(null)
+        return
+      }
+
+      if (signal.kind === 'locked') {
+        const wouldCompleteGroup =
+          !currentParticipant?.input && lockedCount + 1 >= totalCount
+        setDraftReaction({
+          state: 'celebrating',
+          reaction: 'celebrate',
+          message: wouldCompleteGroup
+            ? "Everyone's in!"
+            : 'Locked in. Now we wait for the others.',
+        })
+        reactionTimerRef.current = window.setTimeout(() => {
+          setDraftReaction(null)
+        }, 1600)
+        return
+      }
+
+      if (signal.kind === 'craving-typed') {
+        setDraftReaction({
+          state: 'thinking',
+          reaction: 'tilt',
+          message: 'Ooh, noted.',
+        })
+      } else if (signal.kind === 'veto-typed') {
+        setDraftReaction({
+          state: 'watching',
+          reaction: 'nod',
+          message: 'Got it. Never that one.',
+        })
+      } else if (signal.kind === 'mood-select') {
+        switch (signal.mood) {
+          case 'make-me-laugh':
+            setDraftReaction({
+              state: 'watching',
+              reaction: 'bounce',
+              message: 'Haha, love a good laugh.',
+            })
+            break
+          case 'pure-action':
+          case 'edge-of-my-seat':
+            setDraftReaction({
+              state: 'watching',
+              reaction: 'shake',
+              message: 'Ooh, turning up the tension!',
+            })
+            break
+          case 'chill-and-easy':
+            setDraftReaction({
+              state: 'watching',
+              reaction: 'sway',
+              message: 'Cozy mode activated.',
+            })
+            break
+          case 'mind-bending-twist':
+            setDraftReaction({
+              state: 'thinking',
+              reaction: 'tilt',
+              message: 'Ooh, plot twists...',
+            })
+            break
+          case 'emotional':
+            setDraftReaction({
+              state: 'watching',
+              reaction: 'blink',
+              message: 'Bringing the feels tonight.',
+            })
+            break
+        }
+      }
+
+      reactionTimerRef.current = window.setTimeout(() => {
+        setDraftReaction(null)
+      }, 650)
+    },
+    [currentParticipant?.input, lockedCount, totalCount],
+  )
 
   useEffect(() => {
     if (!copied) return undefined
@@ -402,6 +504,7 @@ export function LiveLobbyScreen({
             isReadOnly={isRevealed}
             isSubmitting={isSyncingVibe || isLeaving || isRevealing}
             errorMessage={vibeError}
+            onMascotSignal={handleMascotSignal}
             onLockIn={onLockInVibe}
             onUnlock={onUnlockVibe}
           />
@@ -425,12 +528,14 @@ export function LiveLobbyScreen({
               <Card className="border-white/10 bg-gradient-to-b from-card/90 to-zinc-950/90 shadow-xl shadow-black/40 backdrop-blur-xl">
                 <CardContent className="py-3 lg:py-7">
                   <RoomMascot
-                    state="watching"
+                    state={draftReaction?.state ?? 'watching'}
+                    reaction={draftReaction?.reaction ?? null}
                     compact={!isDesktop}
                     message={
-                      isHost
+                      draftReaction?.message ??
+                      (isHost
                         ? "Pick your vibe — I'm watching."
-                        : "Pick your vibe — I'm watching with the room."
+                        : "Pick your vibe — I'm watching with the room.")
                     }
                   />
                 </CardContent>
