@@ -118,7 +118,12 @@ export function LiveLobbyScreen({
   } | null>(null)
   const reactionTimerRef = useRef<number>(0)
   const [isSleeping, setIsSleeping] = useState(false)
+  const [isCelebratingReveal, setIsCelebratingReveal] = useState(false)
   const sleepTimerRef = useRef<number>(0)
+  const prevRevealedRef = useRef(
+    room.status === 'revealed' && room.recommendations.length > 0,
+  )
+  const prevGenerationRef = useRef(room.recommendationGeneration)
   const vibeMeta = GROUP_VIBE_MAP[room.vibe]
 
   useEffect(() => {
@@ -164,6 +169,24 @@ export function LiveLobbyScreen({
     resetSleepTimer()
     return () => window.clearTimeout(sleepTimerRef.current)
   }, [resetSleepTimer, totalCount, lockedCount, room.updatedAt])
+
+  // Brief celebratory handover (~950ms) when a new reveal or regeneration lands.
+  useEffect(() => {
+    const didNewlyReveal = !prevRevealedRef.current && isRevealed
+    const didAdvanceGeneration =
+      isRevealed && room.recommendationGeneration > prevGenerationRef.current
+
+    prevRevealedRef.current = isRevealed
+    prevGenerationRef.current = room.recommendationGeneration
+
+    if (!didNewlyReveal && !didAdvanceGeneration) return undefined
+
+    setIsCelebratingReveal(true)
+    const timer = window.setTimeout(() => {
+      setIsCelebratingReveal(false)
+    }, 950)
+    return () => window.clearTimeout(timer)
+  }, [isRevealed, room.recommendationGeneration])
 
   const handleMascotSignal = useCallback(
     (signal: MascotDraftSignal) => {
@@ -252,6 +275,12 @@ export function LiveLobbyScreen({
   )
 
   const groupMascotStatus: { state: RoomMascotState; message: string } = (() => {
+    if (revealError) {
+      return {
+        state: 'sleeping',
+        message: 'Oops — hit a snag finding movies. Try hitting retry below.',
+      }
+    }
     if (isSleeping) {
       return {
         state: 'sleeping',
@@ -556,13 +585,29 @@ export function LiveLobbyScreen({
       )}
 
       <div className="order-2 space-y-4 lg:col-start-1 lg:row-start-2 lg:order-none">
-        {isRevealed ? (
+        {isCelebratingReveal ? (
+          <Card className="border-emerald-500/35 bg-gradient-to-br from-emerald-500/15 via-card/95 to-primary/10 shadow-2xl shadow-black/50">
+            <CardContent className="py-6 lg:py-8">
+              <RoomMascot
+                state="celebrating"
+                reaction="celebrate"
+                compact={!isDesktop}
+                message={
+                  room.recommendationGeneration > 1
+                    ? 'Fresh Top 3 ready — enjoy the show!'
+                    : 'Ta-da! Here are your Top 3 picks!'
+                }
+              />
+            </CardContent>
+          </Card>
+        ) : isRevealed ? (
           <MovieRevealSection
             recommendations={room.recommendations}
             generation={room.recommendationGeneration}
             maxGenerations={MAX_RECOMMENDATION_GENERATIONS}
             isHost={isHost}
             isRegenerating={isRevealing}
+            compactMascot={!isDesktop}
             errorMessage={revealError}
             onRegenerate={() => onRevealMovies(true)}
           />
@@ -584,7 +629,7 @@ export function LiveLobbyScreen({
 
             {allLockedIn &&
               (isRevealing ? (
-                <RevealLoadingCard />
+                <RevealLoadingCard compact={!isDesktop} />
               ) : (
                 <Card className="border-emerald-500/35 bg-gradient-to-br from-emerald-500/15 via-card/90 to-primary/10 shadow-xl shadow-black/40">
                   <CardContent className="space-y-3 pt-4">

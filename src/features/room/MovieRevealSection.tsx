@@ -18,20 +18,23 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import { RoomMascot } from '@/features/room/RoomMascot'
 import { cn } from '@/lib/utils'
 import type { MovieRecommendation } from '@/types/room'
 
 const LOADING_MESSAGES = [
-  'Reading the room...',
-  'Respecting every veto...',
-  'Checking real movies...',
-  'Ranking your Top 3 picks...',
+  "Reading everyone's vibe…",
+  'Respecting every veto…',
+  'Checking real movies…',
+  'Picking your Top 3…',
 ]
 
 export function RevealLoadingCard({
   isRegenerate = false,
+  compact = false,
 }: {
   isRegenerate?: boolean
+  compact?: boolean
 }) {
   const [messageIndex, setMessageIndex] = useState(0)
 
@@ -45,18 +48,16 @@ export function RevealLoadingCard({
   return (
     <Card className="relative overflow-hidden border-primary/35 bg-gradient-to-br from-primary/15 via-card/95 to-amber-500/10 shadow-2xl shadow-black/50">
       <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary to-transparent" />
-      <CardContent className="flex flex-col items-center justify-center gap-3 py-8 text-center">
-        <div className="flex size-12 items-center justify-center rounded-2xl border border-primary/40 bg-primary/15 text-primary shadow-inner">
-          <Loader2 className="size-6 animate-spin" />
-        </div>
-        <div className="space-y-1">
-          <div className="text-sm font-semibold text-foreground">
-            {isRegenerate ? 'Curating 3 fresh picks' : 'Finding your group match'}
-          </div>
-          <p className="text-xs font-medium text-amber-200/90" aria-live="polite">
-            {LOADING_MESSAGES[messageIndex]}
-          </p>
-        </div>
+      <CardContent className="py-5 lg:py-7">
+        <RoomMascot
+          state="working"
+          compact={compact}
+          message={
+            isRegenerate
+              ? `Finding 3 fresh picks — ${LOADING_MESSAGES[messageIndex]}`
+              : LOADING_MESSAGES[messageIndex]
+          }
+        />
       </CardContent>
     </Card>
   )
@@ -127,6 +128,7 @@ interface MovieRevealSectionProps {
   maxGenerations: number
   isHost: boolean
   isRegenerating: boolean
+  compactMascot?: boolean
   errorMessage: string | null
   onRegenerate: () => Promise<void>
 }
@@ -137,6 +139,7 @@ export function MovieRevealSection({
   maxGenerations,
   isHost,
   isRegenerating,
+  compactMascot = false,
   errorMessage,
   onRegenerate,
 }: MovieRevealSectionProps) {
@@ -177,29 +180,41 @@ export function MovieRevealSection({
         </div>
       </div>
 
-      {isRegenerating && <RevealLoadingCard isRegenerate />}
+      {isRegenerating && <RevealLoadingCard isRegenerate compact={compactMascot} />}
 
       {errorMessage && (
-        <div
-          role="alert"
-          className="flex items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive"
-        >
-          <div className="flex items-center gap-2">
-            <AlertCircle className="size-4 shrink-0" />
-            <span>{errorMessage}</span>
+        <div className="space-y-3">
+          <Card className="border-destructive/30 bg-card/85">
+            <CardContent className="py-3">
+              <RoomMascot
+                state="sleeping"
+                compact
+                message="Oops — hit a snag finding fresh picks. Try again when ready."
+              />
+            </CardContent>
+          </Card>
+
+          <div
+            role="alert"
+            className="flex items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive"
+          >
+            <div className="flex items-center gap-2">
+              <AlertCircle className="size-4 shrink-0" />
+              <span>{errorMessage}</span>
+            </div>
+            {isHost && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={!canRegenerate}
+                onClick={() => void onRegenerate()}
+                className="min-h-[36px] shrink-0 border-destructive/40 bg-background/60 text-foreground hover:bg-background"
+              >
+                Retry
+              </Button>
+            )}
           </div>
-          {isHost && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={!canRegenerate}
-              onClick={() => void onRegenerate()}
-              className="min-h-[36px] shrink-0 border-destructive/40 bg-background/60 text-foreground hover:bg-background"
-            >
-              Retry
-            </Button>
-          )}
         </div>
       )}
 
