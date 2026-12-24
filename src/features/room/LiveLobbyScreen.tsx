@@ -117,6 +117,8 @@ export function LiveLobbyScreen({
     message?: string
   } | null>(null)
   const reactionTimerRef = useRef<number>(0)
+  const [isSleeping, setIsSleeping] = useState(false)
+  const sleepTimerRef = useRef<number>(0)
   const vibeMeta = GROUP_VIBE_MAP[room.vibe]
 
   useEffect(() => {
@@ -149,9 +151,24 @@ export function LiveLobbyScreen({
     totalCount > 0 ? Math.round((lockedCount / totalCount) * 100) : 0
   const allLockedIn = totalCount > 0 && lockedCount === totalCount
 
+  const resetSleepTimer = useCallback(() => {
+    setIsSleeping(false)
+    window.clearTimeout(sleepTimerRef.current)
+    if (isRevealed || isRevealing) return
+    sleepTimerRef.current = window.setTimeout(() => {
+      setIsSleeping(true)
+    }, 60_000)
+  }, [isRevealed, isRevealing])
+
+  useEffect(() => {
+    resetSleepTimer()
+    return () => window.clearTimeout(sleepTimerRef.current)
+  }, [resetSleepTimer, totalCount, lockedCount, room.updatedAt])
+
   const handleMascotSignal = useCallback(
     (signal: MascotDraftSignal) => {
       window.clearTimeout(reactionTimerRef.current)
+      resetSleepTimer()
 
       if (signal.kind === 'cleared' || signal.kind === 'unlocked') {
         setDraftReaction(null)
@@ -231,8 +248,35 @@ export function LiveLobbyScreen({
         setDraftReaction(null)
       }, 650)
     },
-    [currentParticipant?.input, lockedCount, totalCount],
+    [currentParticipant?.input, lockedCount, totalCount, resetSleepTimer],
   )
+
+  const groupMascotStatus: { state: RoomMascotState; message: string } = (() => {
+    if (isSleeping) {
+      return {
+        state: 'sleeping',
+        message: 'Snoozing while we wait — move closer to wake me.',
+      }
+    }
+    if (allLockedIn) {
+      return {
+        state: 'celebrating',
+        message: isHost
+          ? "Everyone's in. Hit reveal when ready."
+          : "Everyone's in. Waiting for the host…",
+      }
+    }
+    if (totalCount <= 1) {
+      return {
+        state: 'idle',
+        message: `Invite your people — I'm lonely. (Code: ${room.code})`,
+      }
+    }
+    return {
+      state: 'watching',
+      message: `${lockedCount} of ${totalCount} locked in…`,
+    }
+  })()
 
   useEffect(() => {
     if (!copied) return undefined
@@ -528,15 +572,11 @@ export function LiveLobbyScreen({
               <Card className="border-white/10 bg-gradient-to-b from-card/90 to-zinc-950/90 shadow-xl shadow-black/40 backdrop-blur-xl">
                 <CardContent className="py-3 lg:py-7">
                   <RoomMascot
-                    state={draftReaction?.state ?? 'watching'}
+                    state={draftReaction?.state ?? groupMascotStatus.state}
                     reaction={draftReaction?.reaction ?? null}
                     compact={!isDesktop}
-                    message={
-                      draftReaction?.message ??
-                      (isHost
-                        ? "Pick your vibe — I'm watching."
-                        : "Pick your vibe — I'm watching with the room.")
-                    }
+                    onWake={resetSleepTimer}
+                    message={draftReaction?.message ?? groupMascotStatus.message}
                   />
                 </CardContent>
               </Card>
