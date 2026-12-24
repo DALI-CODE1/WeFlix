@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Loader2, LogOut } from 'lucide-react'
 import { WeFlixLogo } from '@/components/WeFlixLogo'
+import { IntroSplash } from '@/features/onboarding/IntroSplash'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { GROUP_VIBE_MAP } from '@/features/room/constants'
@@ -51,10 +52,21 @@ interface ActiveSessionState {
   participantId: string
 }
 
+const ONBOARDING_SEEN_KEY = 'weflix:onboarding-seen'
+
+function hasSeenOnboarding(): boolean {
+  try {
+    return window.localStorage.getItem(ONBOARDING_SEEN_KEY) === 'true'
+  } catch {
+    return false
+  }
+}
+
 export function App() {
   const [inviteParams] = useState(() => readInviteParams())
   const [session, setSession] = useState<ActiveSessionState | null>(null)
   const [isRestoring, setIsRestoring] = useState(true)
+  const [showSplash, setShowSplash] = useState(false)
   const [isSyncingVibe, setIsSyncingVibe] = useState(false)
   const [isRevealing, setIsRevealing] = useState(false)
   const [isLeaving, setIsLeaving] = useState(false)
@@ -71,6 +83,8 @@ export function App() {
       if (restored) {
         updateUrlRoomParam(restored.room.code, restored.room.vibe)
         setSession(restored)
+      } else if (!inviteParams.roomCode && !hasSeenOnboarding()) {
+        setShowSplash(true)
       }
       setIsRestoring(false)
     }
@@ -253,6 +267,18 @@ export function App() {
 
   return (
     <div className="relative flex min-h-dvh flex-col overflow-x-hidden bg-background text-foreground">
+      {showSplash && (
+        <IntroSplash
+          onComplete={() => {
+            try {
+              window.localStorage.setItem(ONBOARDING_SEEN_KEY, 'true')
+            } catch {
+              // Ignore storage quota errors.
+            }
+            setShowSplash(false)
+          }}
+        />
+      )}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 overflow-hidden"
