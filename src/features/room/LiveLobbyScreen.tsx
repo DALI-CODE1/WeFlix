@@ -30,6 +30,7 @@ import {
   MovieRevealSection,
   RevealLoadingCard,
 } from '@/features/room/MovieRevealSection'
+import { RoomMascot } from '@/features/room/RoomMascot'
 import { YourVibeCard } from '@/features/room/YourVibeCard'
 import {
   MAX_RECOMMENDATION_GENERATIONS,
@@ -99,7 +100,19 @@ export function LiveLobbyScreen({
 }: LiveLobbyScreenProps) {
   const [copied, setCopied] = useState(false)
   const [isRetrying, setIsRetrying] = useState(false)
+  const [isDesktop, setIsDesktop] = useState(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return true
+    return window.matchMedia('(min-width: 1024px)').matches
+  })
   const vibeMeta = GROUP_VIBE_MAP[room.vibe]
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return undefined
+    const mq = window.matchMedia('(min-width: 1024px)')
+    const onChange = () => setIsDesktop(mq.matches)
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
 
   const currentParticipant = room.participants.find(
     (participant) => participant.id === currentParticipantId,
@@ -234,7 +247,7 @@ export function LiveLobbyScreen({
         </CardContent>
       </Card>
 
-      <Card className="order-3 border-white/10 bg-card/85 backdrop-blur-xl lg:order-none">
+      <Card className="order-4 border-white/10 bg-card/85 backdrop-blur-xl lg:order-none">
         <CardHeader className="pb-2">
           <div className="flex items-center justify-between gap-2">
             <CardTitle className="flex items-center gap-2 text-base font-semibold">
@@ -383,7 +396,7 @@ export function LiveLobbyScreen({
       </aside>
 
       {currentParticipant && (
-        <div className="order-2 lg:col-start-1 lg:row-start-1 lg:order-none">
+        <div className="order-3 lg:col-start-1 lg:row-start-1 lg:order-none">
           <YourVibeCard
             lockedInput={currentParticipant.input}
             isReadOnly={isRevealed}
@@ -395,7 +408,7 @@ export function LiveLobbyScreen({
         </div>
       )}
 
-      <div className="order-4 space-y-4 lg:col-start-1 lg:row-start-2 lg:order-none">
+      <div className="order-2 space-y-4 lg:col-start-1 lg:row-start-2 lg:order-none">
         {isRevealed ? (
           <MovieRevealSection
             recommendations={room.recommendations}
@@ -407,53 +420,71 @@ export function LiveLobbyScreen({
             onRegenerate={() => onRevealMovies(true)}
           />
         ) : (
-          allLockedIn &&
-          (isRevealing ? (
-            <RevealLoadingCard />
-          ) : (
-            <Card className="border-emerald-500/35 bg-gradient-to-br from-emerald-500/15 via-card/90 to-primary/10 shadow-xl shadow-black/40">
-              <CardContent className="space-y-3 pt-4">
-                <div className="flex items-start gap-3">
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-emerald-400/35 bg-emerald-500/20 text-emerald-300">
-                    <PartyPopper className="size-4" />
-                  </span>
-                  <div className="space-y-0.5">
-                    <h2 className="text-sm font-semibold text-foreground">
-                      Everyone is locked in
-                    </h2>
-                    <p className="text-xs text-muted-foreground">
-                      {isHost
-                        ? `All ${totalCount} ${totalCount === 1 ? 'person has' : 'people have'} shared their moods and vetoes. Ready to reveal.`
-                        : `Waiting for ${hostParticipant?.nickname ?? 'the host'} to reveal your Top 3 movies...`}
-                    </p>
-                  </div>
-                </div>
+          <>
+            {!isRevealing && (
+              <Card className="border-white/10 bg-gradient-to-b from-card/90 to-zinc-950/90 shadow-xl shadow-black/40 backdrop-blur-xl">
+                <CardContent className="py-3 lg:py-7">
+                  <RoomMascot
+                    state="watching"
+                    compact={!isDesktop}
+                    message={
+                      isHost
+                        ? "Pick your vibe — I'm watching."
+                        : "Pick your vibe — I'm watching with the room."
+                    }
+                  />
+                </CardContent>
+              </Card>
+            )}
 
-                {revealError && (
-                  <div
-                    role="alert"
-                    className="flex items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
-                  >
-                    <AlertCircle className="size-4 shrink-0" />
-                    <span>{revealError}</span>
-                  </div>
-                )}
+            {allLockedIn &&
+              (isRevealing ? (
+                <RevealLoadingCard />
+              ) : (
+                <Card className="border-emerald-500/35 bg-gradient-to-br from-emerald-500/15 via-card/90 to-primary/10 shadow-xl shadow-black/40">
+                  <CardContent className="space-y-3 pt-4">
+                    <div className="flex items-start gap-3">
+                      <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-emerald-400/35 bg-emerald-500/20 text-emerald-300">
+                        <PartyPopper className="size-4" />
+                      </span>
+                      <div className="space-y-0.5">
+                        <h2 className="text-sm font-semibold text-foreground">
+                          Everyone is locked in
+                        </h2>
+                        <p className="text-xs text-muted-foreground">
+                          {isHost
+                            ? `All ${totalCount} ${totalCount === 1 ? 'person has' : 'people have'} shared their moods and vetoes. Ready to reveal.`
+                            : `Waiting for ${hostParticipant?.nickname ?? 'the host'} to reveal your Top 3 movies...`}
+                        </p>
+                      </div>
+                    </div>
 
-                {isHost && (
-                  <Button
-                    type="button"
-                    size="lg"
-                    disabled={isRevealing || isLeaving}
-                    onClick={() => void onRevealMovies(false)}
-                    className="min-h-[44px] w-full font-semibold"
-                  >
-                    <Sparkles className="size-4" />
-                    {revealError ? 'Retry reveal' : 'Reveal our movies'}
-                  </Button>
-                )}
-              </CardContent>
-            </Card>
-          ))
+                    {revealError && (
+                      <div
+                        role="alert"
+                        className="flex items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+                      >
+                        <AlertCircle className="size-4 shrink-0" />
+                        <span>{revealError}</span>
+                      </div>
+                    )}
+
+                    {isHost && (
+                      <Button
+                        type="button"
+                        size="lg"
+                        disabled={isRevealing || isLeaving}
+                        onClick={() => void onRevealMovies(false)}
+                        className="min-h-[44px] w-full font-semibold"
+                      >
+                        <Sparkles className="size-4" />
+                        {revealError ? 'Retry reveal' : 'Reveal our movies'}
+                      </Button>
+                    )}
+                  </CardContent>
+                </Card>
+              ))}
+          </>
         )}
       </div>
       </div>
