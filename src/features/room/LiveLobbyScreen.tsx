@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
 import { GROUP_VIBE_MAP, MOOD_TAG_MAP } from '@/features/room/constants'
+import { LobbyStepper } from '@/features/room/LobbyStepper'
 import { MOOD_TAG_ICONS } from '@/features/room/mood-icons'
 import {
   MovieRevealSection,
@@ -141,6 +142,13 @@ export function LiveLobbyScreen({
 
   return (
     <div className="space-y-5">
+      <LobbyStepper
+        participantCount={totalCount}
+        isCurrentUserLocked={Boolean(currentParticipant?.input)}
+        allLockedIn={allLockedIn}
+        isRevealed={isRevealed}
+      />
+
       {syncError && (
         <div
           role="alert"
