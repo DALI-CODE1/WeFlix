@@ -1,8 +1,6 @@
 import { ArrowLeft, ArrowRight, Crown, HelpCircle, KeyRound } from 'lucide-react'
 import { WeFlixLogo } from '@/components/WeFlixLogo'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
 
 interface RoleChoiceScreenProps {
   isRealtimeMode: boolean
@@ -24,22 +22,12 @@ export function RoleChoiceScreen({
       <div className="flex flex-col items-center gap-4 text-center">
         <WeFlixLogo variant="full" size="lg" />
 
-        <Badge
-          variant="outline"
-          className={cn(
-            'gap-1.5 px-2.5 py-1 text-xs',
-            isRealtimeMode
-              ? 'border-emerald-500/30 bg-emerald-500/8 text-emerald-300'
-              : 'border-white/10 bg-white/5 text-muted-foreground',
-          )}
-        >
-          {isRealtimeMode && (
-            <span className="size-1.5 animate-pulse rounded-full bg-emerald-400" />
-          )}
-          {isRealtimeMode ? 'Live rooms' : 'Local demo mode'}
-        </Badge>
-
         <div className="space-y-2">
+          {!isRealtimeMode && (
+            <p className="text-xs font-medium tracking-wide text-muted-foreground">
+              Local demo mode
+            </p>
+          )}
           <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
             How are you joining tonight?
           </h1>

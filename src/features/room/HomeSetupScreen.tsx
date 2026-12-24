@@ -117,30 +117,19 @@ export function HomeSetupScreen({
   return (
     <div className="grid gap-8 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-center lg:gap-12">
       <section className="space-y-6 pt-2 lg:py-8">
-        <div className="space-y-4">
-          <Badge
-            variant="outline"
-            className={cn(
-              'gap-1.5 px-2.5 py-1 text-xs',
-              isRealtimeMode
-                ? 'border-emerald-500/30 bg-emerald-500/8 text-emerald-300'
-                : 'border-white/10 bg-white/5 text-muted-foreground',
-            )}
-          >
-            {isRealtimeMode && (
-              <span className="size-1.5 animate-pulse rounded-full bg-emerald-400" />
-            )}
-            {isRealtimeMode ? 'Live rooms' : 'Local demo mode'}
-          </Badge>
-          <div className="max-w-2xl space-y-3">
-            <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl lg:text-5xl lg:leading-[1.08]">
-              Pick one movie.
-              <br className="hidden sm:block" /> Zero debate.
-            </h1>
-            <p className="max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-              End group movie night arguments in minutes — no accounts or sign-ups required.
+        <div className="max-w-2xl space-y-3">
+          {!isRealtimeMode && (
+            <p className="text-xs font-medium tracking-wide text-muted-foreground">
+              Local demo mode
             </p>
-          </div>
+          )}
+          <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl lg:text-5xl lg:leading-[1.08]">
+            Pick one movie.
+            <br className="hidden sm:block" /> Zero debate.
+          </h1>
+          <p className="max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
+            End group movie night arguments in minutes — no accounts or sign-ups required.
+          </p>
         </div>
 
         <ol className="grid gap-3 sm:grid-cols-3 lg:grid-cols-1 lg:gap-2.5" aria-label="How WeFlix works">
