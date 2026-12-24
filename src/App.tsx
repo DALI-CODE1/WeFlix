@@ -6,7 +6,6 @@ import { GuestWizardScreen } from '@/features/onboarding/GuestWizardScreen'
 import { HostWizardScreen } from '@/features/onboarding/HostWizardScreen'
 import { IntroSplash } from '@/features/onboarding/IntroSplash'
 import { RoleChoiceScreen } from '@/features/onboarding/RoleChoiceScreen'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { GROUP_VIBE_MAP } from '@/features/room/constants'
 import { LiveLobbyScreen } from '@/features/room/LiveLobbyScreen'
@@ -315,53 +314,29 @@ export function App() {
             <WeFlixLogo variant="full" size="sm" />
           </a>
 
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <Badge
-              variant="outline"
-              className={
-                isSupabaseConfigured
-                  ? 'gap-1.5 border-emerald-500/30 bg-emerald-500/8 text-emerald-300'
-                  : 'border-white/10 bg-white/5 text-muted-foreground'
-              }
-            >
-              {isSupabaseConfigured && (
-                <span className="size-1.5 animate-pulse rounded-full bg-emerald-400" />
-              )}
-              {isSupabaseConfigured ? 'Live' : 'Demo'}
-            </Badge>
-            {session && (
-              <>
-                <Badge
-                  variant="outline"
-                  className="gap-1.5 border-white/10 bg-white/5 font-normal text-muted-foreground"
-                >
-                  <span className="hidden sm:inline">Room</span>
-                  <span className="font-mono font-semibold tracking-wider text-foreground">
-                    {session.room.code}
-                  </span>
-                </Badge>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  aria-label="Leave room"
-                  title="Leave room"
-                  disabled={isLeaving || isRevealing}
-                  onClick={() => void handleLeaveRoom()}
-                  className="min-h-11 min-w-11 px-2.5 text-muted-foreground hover:text-foreground sm:w-auto sm:px-3"
-                >
-                  {isLeaving ? (
-                    <Loader2 className="size-4 animate-spin" />
-                  ) : (
-                    <LogOut className="size-4" />
-                  )}
-                  <span className="hidden sm:inline">
-                    {isLeaving ? 'Leaving...' : 'Leave'}
-                  </span>
-                </Button>
-              </>
-            )}
-          </div>
+          {session && (
+            <div className="flex items-center justify-end">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label="Leave room"
+                title="Leave room"
+                disabled={isLeaving || isRevealing}
+                onClick={() => void handleLeaveRoom()}
+                className="min-h-11 min-w-11 px-2.5 text-muted-foreground hover:text-foreground sm:w-auto sm:px-3"
+              >
+                {isLeaving ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <LogOut className="size-4" />
+                )}
+                <span className="hidden sm:inline">
+                  {isLeaving ? 'Leaving...' : 'Leave'}
+                </span>
+              </Button>
+            </div>
+          )}
         </div>
       </header>
 
