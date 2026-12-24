@@ -26,6 +26,8 @@ export type ArcScrollStepsProps = Omit<React.ComponentProps<"div">, "children"> 
   accent?: string;
   /** Accessible name for the scroll area. */
   label?: string;
+  /** Called whenever the active snapped step index changes. */
+  onStepChange?: (index: number) => void;
 };
 
 const EASE_OUT = [0.23, 1, 0.32, 1] as const;
@@ -38,6 +40,7 @@ export function ArcScrollSteps({
   spacing = 22,
   accent = "#0A6EFF",
   label = "Steps",
+  onStepChange,
   className,
   style,
   ...props
@@ -63,6 +66,7 @@ export function ArcScrollSteps({
     if (next === active) return;
     setDirection(next > active ? 1 : -1);
     setActive(next);
+    onStepChange?.(next);
   });
 
   const goTo = (index: number) => {
@@ -105,7 +109,7 @@ export function ArcScrollSteps({
         {/* Thin arc, centred off the left edge so only its right side shows. */}
         <div
           aria-hidden
-          className="absolute top-[38%] size-[calc(var(--arc-radius)*2)] -translate-y-1/2 rounded-full border border-foreground/15 @md:top-1/2"
+          className="pointer-events-none absolute top-[38%] size-[calc(var(--arc-radius)*2)] -translate-y-1/2 rounded-full border border-foreground/15 @md:top-1/2"
           style={{ left: "calc(36% - var(--arc-radius) * 2)" }}
         />
 

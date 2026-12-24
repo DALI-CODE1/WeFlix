@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Loader2, LogOut } from 'lucide-react'
 import { WeFlixLogo } from '@/components/WeFlixLogo'
+import { ArcIntroScreen } from '@/features/onboarding/ArcIntroScreen'
 import { IntroSplash } from '@/features/onboarding/IntroSplash'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -67,6 +68,8 @@ export function App() {
   const [session, setSession] = useState<ActiveSessionState | null>(null)
   const [isRestoring, setIsRestoring] = useState(true)
   const [showSplash, setShowSplash] = useState(false)
+  const [splashWithSound, setSplashWithSound] = useState(false)
+  const [showArcIntro, setShowArcIntro] = useState(false)
   const [isSyncingVibe, setIsSyncingVibe] = useState(false)
   const [isRevealing, setIsRevealing] = useState(false)
   const [isLeaving, setIsLeaving] = useState(false)
@@ -265,17 +268,25 @@ export function App() {
     setSession({ ...session, room: result.data })
   }
 
+  const finishOnboarding = () => {
+    try {
+      window.localStorage.setItem(ONBOARDING_SEEN_KEY, 'true')
+    } catch {
+      // Ignore storage quota errors.
+    }
+    setShowSplash(false)
+    setShowArcIntro(false)
+  }
+
   return (
     <div className="relative flex min-h-dvh flex-col overflow-x-hidden bg-background text-foreground">
       {showSplash && (
         <IntroSplash
+          withSound={splashWithSound}
           onComplete={() => {
-            try {
-              window.localStorage.setItem(ONBOARDING_SEEN_KEY, 'true')
-            } catch {
-              // Ignore storage quota errors.
-            }
             setShowSplash(false)
+            setSplashWithSound(false)
+            setShowArcIntro(true)
           }}
         />
       )}
@@ -370,6 +381,15 @@ export function App() {
             onUnlockVibe={handleUnlockVibe}
             onRevealMovies={handleRevealMovies}
             isSyncingVibe={isSyncingVibe}
+          />
+        ) : showArcIntro ? (
+          <ArcIntroScreen
+            onContinue={finishOnboarding}
+            onSkip={finishOnboarding}
+            onReplayWithSound={() => {
+              setSplashWithSound(true)
+              setShowSplash(true)
+            }}
           />
         ) : (
           <HomeSetupScreen
