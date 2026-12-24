@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Clapperboard, Loader2 } from 'lucide-react'
+import { Clapperboard, Loader2, LogOut } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { GROUP_VIBE_MAP } from '@/features/room/constants'
 import { HomeSetupScreen } from '@/features/room/HomeSetupScreen'
 import { LiveLobbyScreen } from '@/features/room/LiveLobbyScreen'
@@ -249,7 +251,7 @@ export function App() {
   }
 
   return (
-    <div className="relative min-h-dvh overflow-x-hidden bg-background text-foreground">
+    <div className="relative flex min-h-dvh flex-col overflow-x-hidden bg-background text-foreground">
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 overflow-hidden"
@@ -258,9 +260,74 @@ export function App() {
         <div className="absolute right-0 bottom-0 h-64 w-72 rounded-full bg-amber-500/8 blur-3xl" />
       </div>
 
-      <main className="relative mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-4 py-8 sm:px-6">
+      <header className="relative z-10 border-b border-white/8 bg-background/45 backdrop-blur-xl">
+        <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+          <a
+            href="/"
+            className="flex min-h-11 items-center gap-2.5 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label="WeFlix home"
+          >
+            <span className="flex size-8 items-center justify-center rounded-xl bg-primary/15 text-primary ring-1 ring-primary/30">
+              <Clapperboard className="size-4" />
+            </span>
+            <span className="text-base font-semibold tracking-tight text-foreground">
+              WeFlix
+            </span>
+          </a>
+
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Badge
+              variant="outline"
+              className={
+                isSupabaseConfigured
+                  ? 'gap-1.5 border-emerald-500/30 bg-emerald-500/8 text-emerald-300'
+                  : 'border-white/10 bg-white/5 text-muted-foreground'
+              }
+            >
+              {isSupabaseConfigured && (
+                <span className="size-1.5 animate-pulse rounded-full bg-emerald-400" />
+              )}
+              {isSupabaseConfigured ? 'Live' : 'Demo'}
+            </Badge>
+            {session && (
+              <>
+                <Badge
+                  variant="outline"
+                  className="gap-1.5 border-white/10 bg-white/5 font-normal text-muted-foreground"
+                >
+                  <span className="hidden sm:inline">Room</span>
+                  <span className="font-mono font-semibold tracking-wider text-foreground">
+                    {session.room.code}
+                  </span>
+                </Badge>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-label="Leave room"
+                  title="Leave room"
+                  disabled={isLeaving || isRevealing}
+                  onClick={() => void handleLeaveRoom()}
+                  className="min-h-11 min-w-11 px-2.5 text-muted-foreground hover:text-foreground sm:w-auto sm:px-3"
+                >
+                  {isLeaving ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <LogOut className="size-4" />
+                  )}
+                  <span className="hidden sm:inline">
+                    {isLeaving ? 'Leaving...' : 'Leave'}
+                  </span>
+                </Button>
+              </>
+            )}
+          </div>
+        </div>
+      </header>
+
+      <main className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col px-4 py-8 sm:px-6 sm:py-10 lg:px-8 lg:py-12">
         {isRestoring ? (
-          <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 py-16 text-center">
             <span className="flex size-11 items-center justify-center rounded-2xl bg-primary/15 text-primary ring-1 ring-primary/30">
               <Clapperboard className="size-5" />
             </span>
@@ -273,10 +340,8 @@ export function App() {
           <LiveLobbyScreen
             room={session.room}
             currentParticipantId={session.participantId}
-            isRealtimeMode={isSupabaseConfigured}
-            isSyncingVibe={isSyncingVibe}
-            isRevealing={isRevealing}
             isLeaving={isLeaving}
+            isRevealing={isRevealing}
             vibeError={vibeError}
             revealError={revealError}
             syncError={syncError}
@@ -284,7 +349,7 @@ export function App() {
             onLockInVibe={handleLockInVibe}
             onUnlockVibe={handleUnlockVibe}
             onRevealMovies={handleRevealMovies}
-            onLeaveRoom={handleLeaveRoom}
+            isSyncingVibe={isSyncingVibe}
           />
         ) : (
           <HomeSetupScreen
@@ -296,6 +361,12 @@ export function App() {
           />
         )}
       </main>
+
+      <footer className="relative z-10 border-t border-white/8">
+        <div className="mx-auto w-full max-w-7xl px-4 py-4 text-center text-[11px] text-muted-foreground/75 sm:px-6 lg:px-8">
+          This product uses the TMDB API but is not endorsed or certified by TMDB.
+        </div>
+      </footer>
     </div>
   )
 }
