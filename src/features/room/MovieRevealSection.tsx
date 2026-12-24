@@ -203,7 +203,7 @@ export function MovieRevealSection({
         </div>
       )}
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {recommendations.map((movie) => {
           const isTopPick = movie.rank === 1
           const runtimeText = formatRuntime(movie.runtimeMinutes)
@@ -216,7 +216,7 @@ export function MovieRevealSection({
                 isTopPick
                   ? 'border-amber-400/45 bg-gradient-to-b from-amber-500/12 via-card/95 to-card shadow-2xl shadow-black/55'
                   : 'border-white/10 bg-card/90 shadow-lg shadow-black/35',
-                isTopPick && 'md:col-span-2 lg:col-span-1',
+                isTopPick && 'md:col-span-2 xl:col-span-1',
               )}
             >
               {isTopPick && (
