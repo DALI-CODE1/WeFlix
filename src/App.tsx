@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Loader2, LogOut } from 'lucide-react'
 import { WeFlixLogo } from '@/components/WeFlixLogo'
 import { ArcIntroScreen } from '@/features/onboarding/ArcIntroScreen'
+import { HostWizardScreen } from '@/features/onboarding/HostWizardScreen'
 import { IntroSplash } from '@/features/onboarding/IntroSplash'
 import { RoleChoiceScreen } from '@/features/onboarding/RoleChoiceScreen'
 import { Badge } from '@/components/ui/badge'
@@ -71,8 +72,8 @@ export function App() {
   const [showSplash, setShowSplash] = useState(false)
   const [splashWithSound, setSplashWithSound] = useState(false)
   const [showArcIntro, setShowArcIntro] = useState(false)
-  const [entryView, setEntryView] = useState<'role' | 'setup'>(() =>
-    inviteParams.roomCode ? 'setup' : 'role',
+  const [entryView, setEntryView] = useState<'role' | 'host' | 'guest'>(() =>
+    inviteParams.roomCode ? 'guest' : 'role',
   )
   const [isSyncingVibe, setIsSyncingVibe] = useState(false)
   const [isRevealing, setIsRevealing] = useState(false)
@@ -398,10 +399,15 @@ export function App() {
         ) : entryView === 'role' ? (
           <RoleChoiceScreen
             isRealtimeMode={isSupabaseConfigured}
-            onSelectHost={() => setEntryView('setup')}
-            onSelectGuest={() => setEntryView('setup')}
+            onSelectHost={() => setEntryView('host')}
+            onSelectGuest={() => setEntryView('guest')}
             onBackToIntro={() => setShowArcIntro(true)}
             onReplayIntro={() => setShowArcIntro(true)}
+          />
+        ) : entryView === 'host' ? (
+          <HostWizardScreen
+            onBackToRoleChoice={() => setEntryView('role')}
+            onCreateRoom={handleCreateRoom}
           />
         ) : (
           <HomeSetupScreen
