@@ -66,14 +66,14 @@ function hasSeenOnboarding(): boolean {
 }
 
 export function App() {
-  const [inviteParams] = useState(() => readInviteParams())
+  const [inviteParams, setInviteParams] = useState(() => readInviteParams())
   const [session, setSession] = useState<ActiveSessionState | null>(null)
   const [isRestoring, setIsRestoring] = useState(true)
   const [showSplash, setShowSplash] = useState(false)
   const [splashWithSound, setSplashWithSound] = useState(false)
   const [showArcIntro, setShowArcIntro] = useState(false)
   const [entryView, setEntryView] = useState<'role' | 'host' | 'guest'>(() =>
-    inviteParams.roomCode ? 'guest' : 'role',
+    inviteParams.roomCode.length === 4 ? 'guest' : 'role',
   )
   const [isSyncingVibe, setIsSyncingVibe] = useState(false)
   const [isRevealing, setIsRevealing] = useState(false)
@@ -253,6 +253,8 @@ export function App() {
     }
 
     updateUrlRoomParam(null)
+    setInviteParams({ roomCode: '', vibe: undefined })
+    setEntryView('role')
     setSession(null)
   }
 
@@ -402,7 +404,10 @@ export function App() {
             onSelectHost={() => setEntryView('host')}
             onSelectGuest={() => setEntryView('guest')}
             onBackToIntro={() => setShowArcIntro(true)}
-            onReplayIntro={() => setShowArcIntro(true)}
+            onReplayIntro={() => {
+              setSplashWithSound(false)
+              setShowSplash(true)
+            }}
           />
         ) : entryView === 'host' ? (
           <HostWizardScreen

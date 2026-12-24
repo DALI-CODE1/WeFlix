@@ -72,7 +72,18 @@ export function ArcScrollSteps({
   const goTo = (index: number) => {
     const scroller = scrollRef.current;
     if (!scroller) return;
-    scroller.scrollTo({ top: index * scroller.clientHeight, behavior: reduceMotion ? "auto" : "smooth" });
+    const clamped = Math.max(0, Math.min(index, count - 1));
+    scroller.scrollTo({ top: clamped * scroller.clientHeight, behavior: reduceMotion ? "auto" : "smooth" });
+  };
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "ArrowDown" || event.key === "ArrowRight") {
+      event.preventDefault();
+      goTo(active + 1);
+    } else if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
+      event.preventDefault();
+      goTo(active - 1);
+    }
   };
 
   const step = steps[active];
@@ -85,6 +96,7 @@ export function ArcScrollSteps({
       role="region"
       aria-label={label}
       tabIndex={0}
+      onKeyDown={handleKeyDown}
       style={
         {
           "--arc-accent": accent,
