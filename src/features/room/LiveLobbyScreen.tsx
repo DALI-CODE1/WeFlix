@@ -588,20 +588,18 @@ export function LiveLobbyScreen({
 
       <div className="order-2 space-y-4 lg:col-start-1 lg:row-start-2 lg:order-none">
         {isCelebratingReveal ? (
-          <Card className="border-emerald-500/35 bg-gradient-to-br from-emerald-500/15 via-card/95 to-primary/10 shadow-2xl shadow-black/50">
-            <CardContent className="py-6 lg:py-8">
-              <RoomMascot
-                state="celebrating"
-                reaction="celebrate"
-                compact={!isDesktop}
-                message={
-                  room.recommendationGeneration > 1
-                    ? 'Fresh Top 3 ready — enjoy the show!'
-                    : 'Ta-da! Here are your Top 3 picks!'
-                }
-              />
-            </CardContent>
-          </Card>
+          <div className="relative">
+            <RoomMascot
+              state="celebrating"
+              reaction="celebrate"
+              compact={!isDesktop}
+              message={
+                room.recommendationGeneration > 1
+                  ? 'Fresh Top 3 ready — enjoy the show!'
+                  : 'Ta-da! Here are your Top 3 picks!'
+              }
+            />
+          </div>
         ) : isRevealed ? (
           <MovieRevealSection
             recommendations={room.recommendations}
@@ -614,28 +612,26 @@ export function LiveLobbyScreen({
           />
         ) : (
           <>
-            <Card className="border-white/10 bg-gradient-to-b from-card/90 to-zinc-950/90 shadow-xl shadow-black/40 backdrop-blur-xl">
-              <CardContent className="py-3 lg:py-7">
-                <RoomMascot
-                  state={
-                    isRevealing
-                      ? 'working'
-                      : draftReaction?.state ?? groupMascotStatus.state
-                  }
-                  reaction={isRevealing ? null : draftReaction?.reaction ?? null}
-                  compact={!isDesktop}
-                  onWake={resetSleepTimer}
-                  message={
-                    draftReaction?.message ??
-                    (isRevealing
-                      ? "Working through everyone's picks…"
-                      : revealError
-                        ? groupMascotStatus.message
-                        : `${groupMascotStatus.message} ${lobbyQuip}`)
-                  }
-                />
-              </CardContent>
-            </Card>
+            <div className="relative">
+              <RoomMascot
+                state={
+                  isRevealing
+                    ? 'working'
+                    : draftReaction?.state ?? groupMascotStatus.state
+                }
+                reaction={isRevealing ? null : draftReaction?.reaction ?? null}
+                compact={!isDesktop}
+                onWake={resetSleepTimer}
+                message={
+                  draftReaction?.message ??
+                  (isRevealing
+                    ? "Working through everyone's picks…"
+                    : revealError
+                      ? groupMascotStatus.message
+                      : `${groupMascotStatus.message} ${lobbyQuip}`)
+                }
+              />
+            </div>
 
             {allLockedIn &&
               (isRevealing ? (

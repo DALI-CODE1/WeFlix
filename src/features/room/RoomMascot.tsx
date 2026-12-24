@@ -184,6 +184,26 @@ export function RoomMascot({
 
   const mascotSize = compact ? 76 : 136
   const fuzzyState = mapToFuzzyState(state)
+  const canWander =
+    !reduceMotion &&
+    !isTabHidden &&
+    isVisible &&
+    state !== 'sleeping' &&
+    state !== 'working' &&
+    state !== 'celebrating'
+  const wanderAnimate = canWander
+    ? compact
+      ? {
+          x: [0, 7, -6, 0],
+          y: [0, -5, 3, 0],
+          rotate: [0, -5, 4, 0],
+        }
+      : {
+          x: [0, -96, 82, -54, 64, 0],
+          y: [0, 20, -22, 28, -14, 0],
+          rotate: [0, -10, 8, -7, 6, 0],
+        }
+    : { x: 0, y: 0, rotate: 0 }
 
   const reactionAnimate = reduceMotion
     ? undefined
@@ -209,53 +229,70 @@ export function RoomMascot({
     <div
       ref={containerRef}
       className={cn(
-        'flex items-center gap-4',
-        compact ? 'flex-row justify-start text-left' : 'flex-col justify-center text-center',
+        compact
+          ? 'flex items-center gap-4'
+          : 'relative h-[216px] w-full lg:h-[240px]',
         className,
       )}
     >
-      <div
+      <motion.div
         aria-hidden="true"
-        style={{ width: mascotSize, height: mascotSize }}
-        className="pointer-events-none relative flex shrink-0 items-center justify-center"
+        animate={wanderAnimate}
+        transition={{
+          duration: compact ? 8 : 18,
+          ease: 'easeInOut',
+          repeat: canWander ? Infinity : 0,
+        }}
+        className={cn(
+          'pointer-events-none flex shrink-0 items-center justify-center',
+          compact
+            ? 'relative'
+            : 'absolute left-1/2 top-[40%] -translate-x-1/2 -translate-y-1/2',
+        )}
       >
         <div
-          className={cn(
-            'pointer-events-none absolute inset-2 rounded-full blur-2xl transition-opacity duration-500',
-            state === 'sleeping'
-              ? 'bg-red-950/30 opacity-40'
-              : state === 'working' || state === 'celebrating'
-                ? 'bg-primary/40 opacity-90'
-                : 'bg-primary/25 opacity-70',
-          )}
-        />
-
-        <motion.div
-          animate={reactionAnimate}
-          transition={{ duration: 0.52, ease: [0.22, 1, 0.36, 1] }}
-          className="pointer-events-none relative flex items-center justify-center"
+          style={{ width: mascotSize, height: mascotSize }}
+          className="pointer-events-none relative flex shrink-0 items-center justify-center"
         >
-          <FuzzyMascot
-            shape="blob"
-            color="#c81e1e"
-            shading="fabric"
-            furLength={4}
-            state={fuzzyState}
-            size={mascotSize}
-            trackPointer={shouldTrackPointer}
-            spinOnClick={false}
-            label=""
-            className="pointer-events-none"
+          <div
+            className={cn(
+              'pointer-events-none absolute inset-2 rounded-full blur-2xl transition-opacity duration-500',
+              state === 'sleeping'
+                ? 'bg-red-950/30 opacity-40'
+                : state === 'working' || state === 'celebrating'
+                  ? 'bg-primary/40 opacity-90'
+                  : 'bg-primary/25 opacity-70',
+            )}
           />
-        </motion.div>
-      </div>
 
+          <motion.div
+            animate={reactionAnimate}
+            transition={{ duration: 0.52, ease: [0.22, 1, 0.36, 1] }}
+            className="pointer-events-none relative flex items-center justify-center drop-shadow-[0_18px_18px_rgba(0,0,0,0.55)]"
+          >
+            <FuzzyMascot
+              shape="blob"
+              color="#c81e1e"
+              shading="fabric"
+              furLength={4}
+              state={fuzzyState}
+              size={mascotSize}
+              trackPointer={shouldTrackPointer}
+              spinOnClick={false}
+              label=""
+              className="pointer-events-none"
+            />
+          </motion.div>
+        </div>
+      </motion.div>
       {message && (
         <p
           aria-live="polite"
           className={cn(
             'text-sm font-medium text-foreground/90',
-            compact ? 'min-w-0 flex-1 leading-snug' : 'max-w-xs leading-relaxed',
+            compact
+              ? 'min-w-0 flex-1 leading-snug'
+              : 'absolute inset-x-4 bottom-1 text-center leading-relaxed',
           )}
         >
           {message}
