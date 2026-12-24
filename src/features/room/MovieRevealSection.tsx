@@ -22,10 +22,10 @@ import { cn } from '@/lib/utils'
 import type { MovieRecommendation } from '@/types/room'
 
 const LOADING_MESSAGES = [
-  'Reading the room...',
-  'Respecting every veto...',
-  'Checking real movies...',
-  'Ranking your Top 3 picks...',
+  "Reading everyone's vibe…",
+  'Respecting every veto…',
+  'Checking real movies…',
+  'Picking your Top 3…',
 ]
 
 export function RevealLoadingCard({
@@ -45,15 +45,13 @@ export function RevealLoadingCard({
   return (
     <Card className="relative overflow-hidden border-primary/35 bg-gradient-to-br from-primary/15 via-card/95 to-amber-500/10 shadow-2xl shadow-black/50">
       <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary to-transparent" />
-      <CardContent className="flex flex-col items-center justify-center gap-3 py-8 text-center">
-        <div className="flex size-12 items-center justify-center rounded-2xl border border-primary/40 bg-primary/15 text-primary shadow-inner">
-          <Loader2 className="size-6 animate-spin" />
-        </div>
-        <div className="space-y-1">
-          <div className="text-sm font-semibold text-foreground">
+      <CardContent className="flex items-center justify-center gap-3 py-5 lg:py-7">
+        <Loader2 className="size-5 shrink-0 animate-spin text-primary" />
+        <div className="space-y-0.5">
+          <p className="text-sm font-semibold text-foreground">
             {isRegenerate ? 'Curating 3 fresh picks' : 'Finding your group match'}
-          </div>
-          <p className="text-xs font-medium text-amber-200/90" aria-live="polite">
+          </p>
+          <p className="text-xs text-muted-foreground" aria-live="polite">
             {LOADING_MESSAGES[messageIndex]}
           </p>
         </div>
@@ -147,10 +145,10 @@ export function MovieRevealSection({
 
   return (
     <section aria-label="Top 3 movie recommendations" className="space-y-5">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
         <div className="space-y-0.5">
           <div className="flex items-center gap-2">
-            <Sparkles className="size-4 text-amber-400" />
+            <Sparkles className="size-4 shrink-0 text-amber-400" />
             <h2 className="text-lg font-semibold tracking-tight text-foreground sm:text-xl">
               Your Top 3 Picks
             </h2>

@@ -29,11 +29,20 @@ import { MOOD_TAG_ICONS } from '@/features/room/mood-icons'
 import { cn } from '@/lib/utils'
 import type { MoodTag, ParticipantInput } from '@/types/room'
 
+export type MascotDraftSignal =
+  | { kind: 'mood-select'; mood: MoodTag }
+  | { kind: 'craving-typed' }
+  | { kind: 'veto-typed' }
+  | { kind: 'cleared' }
+  | { kind: 'locked' }
+  | { kind: 'unlocked' }
+
 interface YourVibeCardProps {
   lockedInput: ParticipantInput | null
   isReadOnly?: boolean
   isSubmitting?: boolean
   errorMessage?: string | null
+  onMascotSignal?: (signal: MascotDraftSignal) => void
   onLockIn: (input: Omit<ParticipantInput, 'lockedAt'>) => Promise<void>
   onUnlock: () => Promise<void>
 }
@@ -43,6 +52,7 @@ export function YourVibeCard({
   isReadOnly = false,
   isSubmitting = false,
   errorMessage = null,
+  onMascotSignal,
   onLockIn,
   onUnlock,
 }: YourVibeCardProps) {
@@ -61,6 +71,7 @@ export function YourVibeCard({
     if (moodTags.includes(tagId)) {
       setMoodTags((prev) => prev.filter((item) => item !== tagId))
       setLimitHint(false)
+      onMascotSignal?.({ kind: 'cleared' })
       return
     }
 
@@ -71,6 +82,7 @@ export function YourVibeCard({
 
     setLimitHint(false)
     setMoodTags((prev) => [...prev, tagId])
+    onMascotSignal?.({ kind: 'mood-select', mood: tagId })
   }
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -84,6 +96,7 @@ export function YourVibeCard({
 
     setValidationError(null)
     setLimitHint(false)
+    onMascotSignal?.({ kind: 'locked' })
     await onLockIn({
       moodTags,
       craving: craving.trim().slice(0, MAX_TEXT_INPUT_LENGTH),
@@ -100,6 +113,7 @@ export function YourVibeCard({
     }
     setLimitHint(false)
     setValidationError(null)
+    onMascotSignal?.({ kind: 'unlocked' })
     await onUnlock()
   }
 
@@ -303,7 +317,17 @@ export function YourVibeCard({
               id="vibe-craving"
               value={craving}
               disabled={isSubmitting}
-              onChange={(event) => setCraving(event.target.value)}
+              onChange={(event) => {
+                const next = event.target.value
+                const wasEmpty = craving.trim().length === 0
+                const nowEmpty = next.trim().length === 0
+                setCraving(next)
+                if (!nowEmpty && wasEmpty) {
+                  onMascotSignal?.({ kind: 'craving-typed' })
+                } else if (nowEmpty && !wasEmpty) {
+                  onMascotSignal?.({ kind: 'cleared' })
+                }
+              }}
               maxLength={MAX_TEXT_INPUT_LENGTH}
               placeholder="e.g. Christopher Nolan, cozy animation, 90s comedy"
               className="min-h-[44px] border-white/10 bg-background/60 px-3 text-sm"
@@ -330,7 +354,17 @@ export function YourVibeCard({
               id="vibe-veto"
               value={veto}
               disabled={isSubmitting}
-              onChange={(event) => setVeto(event.target.value)}
+              onChange={(event) => {
+                const next = event.target.value
+                const wasEmpty = veto.trim().length === 0
+                const nowEmpty = next.trim().length === 0
+                setVeto(next)
+                if (!nowEmpty && wasEmpty) {
+                  onMascotSignal?.({ kind: 'veto-typed' })
+                } else if (nowEmpty && !wasEmpty) {
+                  onMascotSignal?.({ kind: 'cleared' })
+                }
+              }}
               maxLength={MAX_TEXT_INPUT_LENGTH}
               placeholder="e.g. no horror, nothing over 2h 15m"
               className="min-h-[44px] border-amber-500/30 bg-background/70 px-3 text-sm placeholder:text-muted-foreground/80 focus-visible:border-amber-400 focus-visible:ring-amber-400/30"

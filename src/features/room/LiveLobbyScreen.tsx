@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   AlertCircle,
   Ban,
@@ -30,7 +30,18 @@ import {
   MovieRevealSection,
   RevealLoadingCard,
 } from '@/features/room/MovieRevealSection'
-import { YourVibeCard } from '@/features/room/YourVibeCard'
+import {
+  getLobbyMascotQuip,
+  getMovieMascotQuip,
+} from '@/features/room/mascot-quips'
+import {
+  RoomMascot,
+  type RoomMascotState,
+} from '@/features/room/RoomMascot'
+import {
+  YourVibeCard,
+  type MascotDraftSignal,
+} from '@/features/room/YourVibeCard'
 import {
   MAX_RECOMMENDATION_GENERATIONS,
   buildInviteLink,
@@ -99,7 +110,35 @@ export function LiveLobbyScreen({
 }: LiveLobbyScreenProps) {
   const [copied, setCopied] = useState(false)
   const [isRetrying, setIsRetrying] = useState(false)
+  const [isDesktop, setIsDesktop] = useState(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return true
+    return window.matchMedia('(min-width: 1024px)').matches
+  })
+  const [draftMascotFeedback, setDraftMascotFeedback] = useState<{
+    state: RoomMascotState
+    message?: string
+  } | null>(null)
+  const reactionTimerRef = useRef<number>(0)
+  const [isSleeping, setIsSleeping] = useState(false)
+  const [isCelebratingReveal, setIsCelebratingReveal] = useState(false)
+  const sleepTimerRef = useRef<number>(0)
+  const prevRevealedRef = useRef(
+    room.status === 'revealed' && room.recommendations.length > 0,
+  )
+  const prevGenerationRef = useRef(room.recommendationGeneration)
   const vibeMeta = GROUP_VIBE_MAP[room.vibe]
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return undefined
+    const mq = window.matchMedia('(min-width: 1024px)')
+    const onChange = () => setIsDesktop(mq.matches)
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
+
+  useEffect(() => {
+    return () => window.clearTimeout(reactionTimerRef.current)
+  }, [])
 
   const currentParticipant = room.participants.find(
     (participant) => participant.id === currentParticipantId,
@@ -118,6 +157,171 @@ export function LiveLobbyScreen({
   const progressPercent =
     totalCount > 0 ? Math.round((lockedCount / totalCount) * 100) : 0
   const allLockedIn = totalCount > 0 && lockedCount === totalCount
+  const lobbyQuip = getLobbyMascotQuip(room)
+
+  const resetSleepTimer = useCallback(() => {
+    setIsSleeping(false)
+    window.clearTimeout(sleepTimerRef.current)
+    if (isRevealed || isRevealing) return
+    sleepTimerRef.current = window.setTimeout(() => {
+      setIsSleeping(true)
+    }, 60_000)
+  }, [isRevealed, isRevealing])
+
+  useEffect(() => {
+    resetSleepTimer()
+    return () => window.clearTimeout(sleepTimerRef.current)
+  }, [resetSleepTimer, totalCount, lockedCount, room.updatedAt])
+
+  // Brief celebratory handover (~950ms) when a new reveal or regeneration lands.
+  useEffect(() => {
+    const didNewlyReveal = !prevRevealedRef.current && isRevealed
+    const didAdvanceGeneration =
+      isRevealed && room.recommendationGeneration > prevGenerationRef.current
+
+    prevRevealedRef.current = isRevealed
+    prevGenerationRef.current = room.recommendationGeneration
+
+    if (!didNewlyReveal && !didAdvanceGeneration) return undefined
+
+    setIsCelebratingReveal(true)
+    const timer = window.setTimeout(() => {
+      setIsCelebratingReveal(false)
+    }, 950)
+    return () => window.clearTimeout(timer)
+  }, [isRevealed, room.recommendationGeneration])
+
+  const handleMascotSignal = useCallback(
+    (signal: MascotDraftSignal) => {
+      window.clearTimeout(reactionTimerRef.current)
+      resetSleepTimer()
+
+      if (signal.kind === 'cleared' || signal.kind === 'unlocked') {
+        setDraftMascotFeedback(null)
+        return
+      }
+
+      if (signal.kind === 'locked') {
+        const wouldCompleteGroup =
+          !currentParticipant?.input && lockedCount + 1 >= totalCount
+        setDraftMascotFeedback({
+          state: 'celebrating',
+          message: wouldCompleteGroup
+            ? "Everyone's in!"
+            : 'Locked in. Now we wait for the others.',
+        })
+        reactionTimerRef.current = window.setTimeout(() => {
+          setDraftMascotFeedback(null)
+        }, 1600)
+        return
+      }
+
+      if (signal.kind === 'craving-typed') {
+        setDraftMascotFeedback({
+          state: 'thinking',
+          message: 'Ooh, noted.',
+        })
+      } else if (signal.kind === 'veto-typed') {
+        setDraftMascotFeedback({
+          state: 'watching',
+          message: 'Got it. Never that one.',
+        })
+      } else if (signal.kind === 'mood-select') {
+        switch (signal.mood) {
+          case 'make-me-laugh':
+            setDraftMascotFeedback({
+              state: 'watching',
+              message: 'Haha, love a good laugh.',
+            })
+            break
+          case 'pure-action':
+          case 'edge-of-my-seat':
+            setDraftMascotFeedback({
+              state: 'watching',
+              message: 'Ooh, turning up the tension!',
+            })
+            break
+          case 'chill-and-easy':
+            setDraftMascotFeedback({
+              state: 'watching',
+              message: 'Cozy mode activated.',
+            })
+            break
+          case 'mind-bending-twist':
+            setDraftMascotFeedback({
+              state: 'thinking',
+              message: 'Ooh, plot twists...',
+            })
+            break
+          case 'emotional':
+            setDraftMascotFeedback({
+              state: 'watching',
+              message: 'Bringing the feels tonight.',
+            })
+            break
+        }
+      }
+
+      reactionTimerRef.current = window.setTimeout(() => {
+        setDraftMascotFeedback(null)
+      }, 650)
+    },
+    [currentParticipant?.input, lockedCount, totalCount, resetSleepTimer],
+  )
+
+  const groupMascotStatus: { state: RoomMascotState; message: string } = (() => {
+    if (revealError) {
+      return {
+        state: 'sleeping',
+        message: 'Oops — hit a snag finding movies. Try hitting retry below.',
+      }
+    }
+    if (isSleeping) {
+      return {
+        state: 'sleeping',
+        message: "I'm still here — take your time.",
+      }
+    }
+    if (allLockedIn) {
+      return {
+        state: 'celebrating',
+        message: isHost
+          ? "Everyone's in. Hit reveal when ready."
+          : "Everyone's in. Waiting for the host…",
+      }
+    }
+    if (totalCount <= 1) {
+      return {
+        state: 'idle',
+        message: `Invite your people — I'm lonely. (Code: ${room.code})`,
+      }
+    }
+    return {
+      state: 'watching',
+      message: `${lockedCount} of ${totalCount} locked in…`,
+    }
+  })()
+  const mascotState: RoomMascotState = isRevealing
+    ? 'working'
+    : isCelebratingReveal
+      ? 'celebrating'
+      : revealError
+        ? 'sleeping'
+        : draftMascotFeedback?.state ??
+          (isRevealed ? 'watching' : groupMascotStatus.state)
+  const mascotMessage =
+    isRevealing
+      ? "Working through everyone's picks…"
+      : isCelebratingReveal
+        ? room.recommendationGeneration > 1
+          ? 'Fresh Top 3 ready — enjoy the show!'
+          : 'Ta-da! Here are your Top 3 picks!'
+        : revealError
+          ? groupMascotStatus.message
+          : draftMascotFeedback?.message ??
+            (isRevealed
+              ? getMovieMascotQuip(room.recommendations)
+              : `${groupMascotStatus.message} ${lobbyQuip}`)
 
   useEffect(() => {
     if (!copied) return undefined
@@ -176,8 +380,16 @@ export function LiveLobbyScreen({
         </div>
       )}
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-6">
-      <aside className="contents lg:sticky lg:top-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:flex lg:flex-col lg:gap-5 lg:self-start">
+      <div className="grid gap-5 lg:grid-cols-[10rem_minmax(0,1fr)_22rem] lg:items-start lg:gap-5">
+      <aside className="hidden lg:sticky lg:top-6 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:block lg:self-start">
+        <RoomMascot
+          state={mascotState}
+          message={mascotMessage}
+          onWake={resetSleepTimer}
+        />
+      </aside>
+
+      <aside className="contents lg:sticky lg:top-6 lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:flex lg:flex-col lg:gap-5 lg:self-start">
       <Card className="order-1 relative overflow-hidden border-white/10 bg-gradient-to-b from-card to-card/70 shadow-2xl shadow-black/50 lg:order-none">
         <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary/60 to-transparent" />
 
@@ -234,7 +446,7 @@ export function LiveLobbyScreen({
         </CardContent>
       </Card>
 
-      <Card className="order-3 border-white/10 bg-card/85 backdrop-blur-xl lg:order-none">
+      <Card className="order-4 border-white/10 bg-card/85 backdrop-blur-xl lg:order-none">
         <CardHeader className="pb-2">
           <div className="flex items-center justify-between gap-2">
             <CardTitle className="flex items-center gap-2 text-base font-semibold">
@@ -383,77 +595,98 @@ export function LiveLobbyScreen({
       </aside>
 
       {currentParticipant && (
-        <div className="order-2 lg:col-start-1 lg:row-start-1 lg:order-none">
+        <div className="order-3 lg:col-start-2 lg:row-start-1 lg:order-none">
           <YourVibeCard
             lockedInput={currentParticipant.input}
             isReadOnly={isRevealed}
             isSubmitting={isSyncingVibe || isLeaving || isRevealing}
             errorMessage={vibeError}
+            onMascotSignal={handleMascotSignal}
             onLockIn={onLockInVibe}
             onUnlock={onUnlockVibe}
           />
         </div>
       )}
 
-      <div className="order-4 space-y-4 lg:col-start-1 lg:row-start-2 lg:order-none">
+      <div className="order-2 space-y-4 lg:col-start-2 lg:row-start-2 lg:order-none">
         {isRevealed ? (
-          <MovieRevealSection
-            recommendations={room.recommendations}
-            generation={room.recommendationGeneration}
-            maxGenerations={MAX_RECOMMENDATION_GENERATIONS}
-            isHost={isHost}
-            isRegenerating={isRevealing}
-            errorMessage={revealError}
-            onRegenerate={() => onRevealMovies(true)}
-          />
+          <>
+            {!isDesktop && (
+              <RoomMascot
+                state={mascotState}
+                message={mascotMessage}
+                compact
+              />
+            )}
+            <MovieRevealSection
+              recommendations={room.recommendations}
+              generation={room.recommendationGeneration}
+              maxGenerations={MAX_RECOMMENDATION_GENERATIONS}
+              isHost={isHost}
+              isRegenerating={isRevealing}
+              errorMessage={revealError}
+              onRegenerate={() => onRevealMovies(true)}
+            />
+          </>
         ) : (
-          allLockedIn &&
-          (isRevealing ? (
-            <RevealLoadingCard />
-          ) : (
-            <Card className="border-emerald-500/35 bg-gradient-to-br from-emerald-500/15 via-card/90 to-primary/10 shadow-xl shadow-black/40">
-              <CardContent className="space-y-3 pt-4">
-                <div className="flex items-start gap-3">
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-emerald-400/35 bg-emerald-500/20 text-emerald-300">
-                    <PartyPopper className="size-4" />
-                  </span>
-                  <div className="space-y-0.5">
-                    <h2 className="text-sm font-semibold text-foreground">
-                      Everyone is locked in
-                    </h2>
-                    <p className="text-xs text-muted-foreground">
-                      {isHost
-                        ? `All ${totalCount} ${totalCount === 1 ? 'person has' : 'people have'} shared their moods and vetoes. Ready to reveal.`
-                        : `Waiting for ${hostParticipant?.nickname ?? 'the host'} to reveal your Top 3 movies...`}
-                    </p>
-                  </div>
-                </div>
+          <>
+            {!isDesktop && (
+              <RoomMascot
+                state={mascotState}
+                compact
+                onWake={resetSleepTimer}
+                message={mascotMessage}
+              />
+            )}
 
-                {revealError && (
-                  <div
-                    role="alert"
-                    className="flex items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
-                  >
-                    <AlertCircle className="size-4 shrink-0" />
-                    <span>{revealError}</span>
-                  </div>
-                )}
+            {allLockedIn &&
+              (isRevealing ? (
+                <RevealLoadingCard />
+              ) : (
+                <Card className="border-emerald-500/35 bg-gradient-to-br from-emerald-500/15 via-card/90 to-primary/10 shadow-xl shadow-black/40">
+                  <CardContent className="space-y-3 pt-4">
+                    <div className="flex items-start gap-3">
+                      <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-emerald-400/35 bg-emerald-500/20 text-emerald-300">
+                        <PartyPopper className="size-4" />
+                      </span>
+                      <div className="space-y-0.5">
+                        <h2 className="text-sm font-semibold text-foreground">
+                          Everyone is locked in
+                        </h2>
+                        <p className="text-xs text-muted-foreground">
+                          {isHost
+                            ? `All ${totalCount} ${totalCount === 1 ? 'person has' : 'people have'} shared their moods and vetoes. Ready to reveal.`
+                            : `Waiting for ${hostParticipant?.nickname ?? 'the host'} to reveal your Top 3 movies...`}
+                        </p>
+                      </div>
+                    </div>
 
-                {isHost && (
-                  <Button
-                    type="button"
-                    size="lg"
-                    disabled={isRevealing || isLeaving}
-                    onClick={() => void onRevealMovies(false)}
-                    className="min-h-[44px] w-full font-semibold"
-                  >
-                    <Sparkles className="size-4" />
-                    {revealError ? 'Retry reveal' : 'Reveal our movies'}
-                  </Button>
-                )}
-              </CardContent>
-            </Card>
-          ))
+                    {revealError && (
+                      <div
+                        role="alert"
+                        className="flex items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+                      >
+                        <AlertCircle className="size-4 shrink-0" />
+                        <span>{revealError}</span>
+                      </div>
+                    )}
+
+                    {isHost && (
+                      <Button
+                        type="button"
+                        size="lg"
+                        disabled={isRevealing || isLeaving}
+                        onClick={() => void onRevealMovies(false)}
+                        className="min-h-[44px] w-full font-semibold"
+                      >
+                        <Sparkles className="size-4" />
+                        {revealError ? 'Retry reveal' : 'Reveal our movies'}
+                      </Button>
+                    )}
+                  </CardContent>
+                </Card>
+              ))}
+          </>
         )}
       </div>
       </div>
