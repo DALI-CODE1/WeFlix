@@ -36,7 +36,6 @@ import {
 } from '@/features/room/mascot-quips'
 import {
   RoomMascot,
-  type MascotReaction,
   type RoomMascotState,
 } from '@/features/room/RoomMascot'
 import {
@@ -115,9 +114,8 @@ export function LiveLobbyScreen({
     if (typeof window === 'undefined' || !window.matchMedia) return true
     return window.matchMedia('(min-width: 1024px)').matches
   })
-  const [draftReaction, setDraftReaction] = useState<{
+  const [draftMascotFeedback, setDraftMascotFeedback] = useState<{
     state: RoomMascotState
-    reaction: MascotReaction | null
     message?: string
   } | null>(null)
   const reactionTimerRef = useRef<number>(0)
@@ -199,73 +197,65 @@ export function LiveLobbyScreen({
       resetSleepTimer()
 
       if (signal.kind === 'cleared' || signal.kind === 'unlocked') {
-        setDraftReaction(null)
+        setDraftMascotFeedback(null)
         return
       }
 
       if (signal.kind === 'locked') {
         const wouldCompleteGroup =
           !currentParticipant?.input && lockedCount + 1 >= totalCount
-        setDraftReaction({
+        setDraftMascotFeedback({
           state: 'celebrating',
-          reaction: 'celebrate',
           message: wouldCompleteGroup
             ? "Everyone's in!"
             : 'Locked in. Now we wait for the others.',
         })
         reactionTimerRef.current = window.setTimeout(() => {
-          setDraftReaction(null)
+          setDraftMascotFeedback(null)
         }, 1600)
         return
       }
 
       if (signal.kind === 'craving-typed') {
-        setDraftReaction({
+        setDraftMascotFeedback({
           state: 'thinking',
-          reaction: 'tilt',
           message: 'Ooh, noted.',
         })
       } else if (signal.kind === 'veto-typed') {
-        setDraftReaction({
+        setDraftMascotFeedback({
           state: 'watching',
-          reaction: 'nod',
           message: 'Got it. Never that one.',
         })
       } else if (signal.kind === 'mood-select') {
         switch (signal.mood) {
           case 'make-me-laugh':
-            setDraftReaction({
+            setDraftMascotFeedback({
               state: 'watching',
-              reaction: 'bounce',
               message: 'Haha, love a good laugh.',
             })
             break
           case 'pure-action':
           case 'edge-of-my-seat':
-            setDraftReaction({
+            setDraftMascotFeedback({
               state: 'watching',
-              reaction: 'shake',
               message: 'Ooh, turning up the tension!',
             })
             break
           case 'chill-and-easy':
-            setDraftReaction({
+            setDraftMascotFeedback({
               state: 'watching',
-              reaction: 'sway',
               message: 'Cozy mode activated.',
             })
             break
           case 'mind-bending-twist':
-            setDraftReaction({
+            setDraftMascotFeedback({
               state: 'thinking',
-              reaction: 'tilt',
               message: 'Ooh, plot twists...',
             })
             break
           case 'emotional':
-            setDraftReaction({
+            setDraftMascotFeedback({
               state: 'watching',
-              reaction: 'blink',
               message: 'Bringing the feels tonight.',
             })
             break
@@ -273,7 +263,7 @@ export function LiveLobbyScreen({
       }
 
       reactionTimerRef.current = window.setTimeout(() => {
-        setDraftReaction(null)
+        setDraftMascotFeedback(null)
       }, 650)
     },
     [currentParticipant?.input, lockedCount, totalCount, resetSleepTimer],
@@ -289,7 +279,7 @@ export function LiveLobbyScreen({
     if (isSleeping) {
       return {
         state: 'sleeping',
-        message: 'Snoozing while we wait — move closer to wake me.',
+        message: "I'm still here — take your time.",
       }
     }
     if (allLockedIn) {
@@ -317,7 +307,7 @@ export function LiveLobbyScreen({
       ? 'celebrating'
       : revealError
         ? 'sleeping'
-        : draftReaction?.state ??
+        : draftMascotFeedback?.state ??
           (isRevealed ? 'watching' : groupMascotStatus.state)
   const mascotMessage =
     isRevealing
@@ -328,15 +318,10 @@ export function LiveLobbyScreen({
           : 'Ta-da! Here are your Top 3 picks!'
         : revealError
           ? groupMascotStatus.message
-          : draftReaction?.message ??
+          : draftMascotFeedback?.message ??
             (isRevealed
               ? getMovieMascotQuip(room.recommendations)
               : `${groupMascotStatus.message} ${lobbyQuip}`)
-  const mascotReaction = isRevealing
-    ? null
-    : isCelebratingReveal
-      ? 'celebrate'
-      : draftReaction?.reaction ?? null
 
   useEffect(() => {
     if (!copied) return undefined
@@ -361,16 +346,6 @@ export function LiveLobbyScreen({
 
   return (
     <div className="space-y-5">
-      {isDesktop && (
-        <RoomMascot
-          state={mascotState}
-          reaction={mascotReaction}
-          message={mascotMessage}
-          roamAcrossViewport
-          onWake={resetSleepTimer}
-        />
-      )}
-
       <LobbyStepper
         participantCount={totalCount}
         isCurrentUserLocked={Boolean(currentParticipant?.input)}
@@ -405,8 +380,16 @@ export function LiveLobbyScreen({
         </div>
       )}
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-6">
-      <aside className="contents lg:sticky lg:top-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:flex lg:flex-col lg:gap-5 lg:self-start">
+      <div className="grid gap-5 lg:grid-cols-[10rem_minmax(0,1fr)_22rem] lg:items-start lg:gap-5">
+      <aside className="hidden lg:sticky lg:top-6 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:block lg:self-start">
+        <RoomMascot
+          state={mascotState}
+          message={mascotMessage}
+          onWake={resetSleepTimer}
+        />
+      </aside>
+
+      <aside className="contents lg:sticky lg:top-6 lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:flex lg:flex-col lg:gap-5 lg:self-start">
       <Card className="order-1 relative overflow-hidden border-white/10 bg-gradient-to-b from-card to-card/70 shadow-2xl shadow-black/50 lg:order-none">
         <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary/60 to-transparent" />
 
@@ -612,7 +595,7 @@ export function LiveLobbyScreen({
       </aside>
 
       {currentParticipant && (
-        <div className="order-3 lg:col-start-1 lg:row-start-1 lg:order-none">
+        <div className="order-3 lg:col-start-2 lg:row-start-1 lg:order-none">
           <YourVibeCard
             lockedInput={currentParticipant.input}
             isReadOnly={isRevealed}
@@ -625,13 +608,12 @@ export function LiveLobbyScreen({
         </div>
       )}
 
-      <div className="order-2 space-y-4 lg:col-start-1 lg:row-start-2 lg:order-none">
+      <div className="order-2 space-y-4 lg:col-start-2 lg:row-start-2 lg:order-none">
         {isRevealed ? (
           <>
             {!isDesktop && (
               <RoomMascot
                 state={mascotState}
-                reaction={mascotReaction}
                 message={mascotMessage}
                 compact
               />
@@ -651,7 +633,6 @@ export function LiveLobbyScreen({
             {!isDesktop && (
               <RoomMascot
                 state={mascotState}
-                reaction={mascotReaction}
                 compact
                 onWake={resetSleepTimer}
                 message={mascotMessage}

@@ -58,6 +58,8 @@ export type FuzzyMascotProps = Omit<React.ComponentProps<"div">, "children"> & {
   size?: number;
   /** Follow the pointer anywhere on the page with the eyes. */
   trackPointer?: boolean;
+  /** Keep the body still and let only the eyes respond to the pointer. */
+  eyeTrackingOnly?: boolean;
   /** Accessible name. Pass "" to mark the mascot decorative. */
   label?: string;
   /** Click (or Enter/Space) makes the mascot hop and spin. */
@@ -298,6 +300,7 @@ export function FuzzyMascot({
   furLength = 5,
   size = 160,
   trackPointer = true,
+  eyeTrackingOnly = false,
   label,
   spinOnClick = true,
   className,
@@ -312,7 +315,8 @@ export function FuzzyMascot({
   const fill = color ?? SHAPES[shape].color;
   const seed = MASCOT_SHAPES.indexOf(shape) + 1;
   const fur = Math.max(0, Math.min(10, furLength));
-  const asleep = state === "sleeping";
+  const visualState: MascotState = eyeTrackingOnly ? "idle" : state;
+  const asleep = visualState === "sleeping";
   const material: MascotShading | "ink" = SHAPES[shape].material ?? shading;
 
   // Eye direction and body lean, smoothed with springs. Motion values, so pointer
@@ -396,7 +400,7 @@ export function FuzzyMascot({
       lean.set(0);
       return;
     }
-    if (state === "working") {
+    if (visualState === "working") {
       // Heads-down: eyes on the "screen" in front, ignoring the pointer.
       lookX.set(-2);
       lookY.set(EYE_LOOK * 0.7);
@@ -418,7 +422,7 @@ export function FuzzyMascot({
       const reach = Math.min(1, distance / 250) * EYE_LOOK;
       lookX.set((dx / distance) * reach);
       lookY.set((dy / distance) * reach);
-      lean.set(Math.max(-1, Math.min(1, dx / 600)) * 4);
+      lean.set(eyeTrackingOnly ? 0 : Math.max(-1, Math.min(1, dx / 600)) * 4);
     };
     const handleMove = (event: PointerEvent) => {
       pointer = { x: event.clientX, y: event.clientY };
@@ -438,11 +442,11 @@ export function FuzzyMascot({
       window.removeEventListener("pointermove", handleMove);
       document.removeEventListener("pointerout", handleLeave);
     };
-  }, [asleep, state, trackPointer, lookX, lookY, lean]);
+  }, [asleep, eyeTrackingOnly, visualState, trackPointer, lookX, lookY, lean]);
 
   // Blink every few seconds while awake.
   useEffect(() => {
-    if (asleep || reduceMotion) return;
+    if (asleep || eyeTrackingOnly || reduceMotion) return;
     let timer: ReturnType<typeof setTimeout>;
     const schedule = () => {
       timer = setTimeout(() => {
@@ -452,7 +456,7 @@ export function FuzzyMascot({
     };
     schedule();
     return () => clearTimeout(timer);
-  }, [asleep, reduceMotion, blink]);
+  }, [asleep, eyeTrackingOnly, reduceMotion, blink]);
 
   const eyeColor = material === "glass" ? "white" : "#1d1b2e";
   const leftEye = geometry.cx - EYE_GAP;
@@ -466,7 +470,7 @@ export function FuzzyMascot({
       role={spinOnClick ? "button" : label === "" ? undefined : "img"}
       tabIndex={spinOnClick ? 0 : undefined}
       aria-hidden={!spinOnClick && label === "" ? true : undefined}
-      aria-label={!spinOnClick && label === "" ? undefined : (label || `${shape} mascot, ${state}`)}
+      aria-label={!spinOnClick && label === "" ? undefined : (label || `${shape} mascot, ${visualState}`)}
       onClick={spinOnClick ? celebrate : undefined}
       onKeyDown={
         spinOnClick
@@ -496,9 +500,9 @@ export function FuzzyMascot({
         <div
           className={cn(
             "absolute inset-0 origin-bottom motion-reduce:animate-none",
-            state === "idle" && "animate-[mascot-breathe_3.4s_ease-in-out_infinite]",
-            state === "working" && "animate-[mascot-bob_0.55s_ease-in-out_infinite_alternate]",
-            asleep && "animate-[mascot-snooze_4.8s_ease-in-out_infinite]"
+            !eyeTrackingOnly && visualState === "idle" && "animate-[mascot-breathe_3.4s_ease-in-out_infinite]",
+            !eyeTrackingOnly && visualState === "working" && "animate-[mascot-bob_0.55s_ease-in-out_infinite_alternate]",
+            !eyeTrackingOnly && asleep && "animate-[mascot-snooze_4.8s_ease-in-out_infinite]"
           )}
         >
           {/* Body layer: filters and shading. It never changes while the eyes move. */}
@@ -526,7 +530,7 @@ export function FuzzyMascot({
               <BotFace
                 id={id}
                 geometry={geometry}
-                state={state}
+                state={visualState}
                 cheering={cheering}
                 showAntenna={hat === "none"}
                 visorTransform={visorTransform}
@@ -537,7 +541,7 @@ export function FuzzyMascot({
             ) : geometry.eye ? (
               <CyclopsEye
                 eye={geometry.eye}
-                state={state}
+                state={visualState}
                 cheering={cheering}
                 glasses={glasses}
                 pupilTransform={bigPupilTransform}
@@ -550,7 +554,7 @@ export function FuzzyMascot({
                     left={leftEye}
                     right={rightEye}
                     y={eyeY0}
-                    state={state}
+                    state={visualState}
                     cheering={cheering}
                     color={eyeColor}
                     pill={material === "glass"}
@@ -561,7 +565,7 @@ export function FuzzyMascot({
 
             {material !== "ink" && !geometry.eye && <Glasses kind={glasses} left={leftEye} right={rightEye} y={eyeY0} />}
 
-            {state === "working" && (
+            {visualState === "working" && (
               // Loading dots orbit beside the head, clear of any hat.
               <g
                 className="animate-[mascot-orbit_1.4s_linear_infinite] motion-reduce:animate-none"
