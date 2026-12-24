@@ -4,13 +4,10 @@ import {
   Ban,
   Check,
   CheckCircle2,
-  Clapperboard,
   Clock,
   Copy,
   Crown,
   Film,
-  Loader2,
-  LogOut,
   PartyPopper,
   RefreshCw,
   Sparkles,
@@ -47,7 +44,6 @@ import {
 interface LiveLobbyScreenProps {
   room: RoomSession
   currentParticipantId: string
-  isRealtimeMode: boolean
   isSyncingVibe?: boolean
   isRevealing?: boolean
   isLeaving?: boolean
@@ -58,7 +54,6 @@ interface LiveLobbyScreenProps {
   onLockInVibe: (input: Omit<ParticipantInput, 'lockedAt'>) => Promise<void>
   onUnlockVibe: () => Promise<void>
   onRevealMovies: (regenerate?: boolean) => Promise<void>
-  onLeaveRoom: () => Promise<void>
 }
 
 async function copyTextToClipboard(value: string): Promise<boolean> {
@@ -90,7 +85,6 @@ async function copyTextToClipboard(value: string): Promise<boolean> {
 export function LiveLobbyScreen({
   room,
   currentParticipantId,
-  isRealtimeMode,
   isSyncingVibe = false,
   isRevealing = false,
   isLeaving = false,
@@ -101,7 +95,6 @@ export function LiveLobbyScreen({
   onLockInVibe,
   onUnlockVibe,
   onRevealMovies,
-  onLeaveRoom,
 }: LiveLobbyScreenProps) {
   const [copied, setCopied] = useState(false)
   const [isRetrying, setIsRetrying] = useState(false)
@@ -148,53 +141,6 @@ export function LiveLobbyScreen({
 
   return (
     <div className="space-y-5">
-      <header className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <span className="flex size-8 items-center justify-center rounded-xl bg-primary/15 text-primary ring-1 ring-primary/30">
-            <Clapperboard className="size-4" />
-          </span>
-          <div>
-            <div className="text-sm font-semibold tracking-tight text-foreground">
-              WeFlix Lobby
-            </div>
-            {isRealtimeMode ? (
-              <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                <span className="size-1.5 animate-pulse rounded-full bg-emerald-400" />
-                Live realtime sync
-              </div>
-            ) : (
-              <Badge
-                variant="outline"
-                className="mt-0.5 h-4 border-white/15 bg-white/5 px-1.5 text-[10px] font-normal text-muted-foreground"
-              >
-                Local demo mode
-              </Badge>
-            )}
-          </div>
-        </div>
-
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          disabled={isLeaving || isRevealing}
-          onClick={() => void onLeaveRoom()}
-          className="min-h-[44px] px-3 text-muted-foreground hover:text-foreground"
-        >
-          {isLeaving ? (
-            <>
-              <Loader2 className="size-3.5 animate-spin" />
-              Leaving...
-            </>
-          ) : (
-            <>
-              <LogOut className="size-3.5" />
-              Leave
-            </>
-          )}
-        </Button>
-      </header>
-
       {syncError && (
         <div
           role="alert"
@@ -222,7 +168,9 @@ export function LiveLobbyScreen({
         </div>
       )}
 
-      <Card className="relative overflow-hidden border-white/10 bg-gradient-to-b from-card to-card/70 shadow-2xl shadow-black/50">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-6">
+      <aside className="contents lg:sticky lg:top-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:flex lg:flex-col lg:gap-5 lg:self-start">
+      <Card className="order-1 relative overflow-hidden border-white/10 bg-gradient-to-b from-card to-card/70 shadow-2xl shadow-black/50 lg:order-none">
         <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary/60 to-transparent" />
 
         <CardHeader className="pb-2">
@@ -278,78 +226,7 @@ export function LiveLobbyScreen({
         </CardContent>
       </Card>
 
-      {isRevealed ? (
-        <MovieRevealSection
-          recommendations={room.recommendations}
-          generation={room.recommendationGeneration}
-          maxGenerations={MAX_RECOMMENDATION_GENERATIONS}
-          isHost={isHost}
-          isRegenerating={isRevealing}
-          errorMessage={revealError}
-          onRegenerate={() => onRevealMovies(true)}
-        />
-      ) : (
-        allLockedIn &&
-        (isRevealing ? (
-          <RevealLoadingCard />
-        ) : (
-          <Card className="border-emerald-500/35 bg-gradient-to-br from-emerald-500/15 via-card/90 to-primary/10 shadow-xl shadow-black/40">
-            <CardContent className="space-y-3 pt-4">
-              <div className="flex items-start gap-3">
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-emerald-400/35 bg-emerald-500/20 text-emerald-300">
-                  <PartyPopper className="size-4" />
-                </span>
-                <div className="space-y-0.5">
-                  <h2 className="text-sm font-semibold text-foreground">
-                    Everyone is locked in
-                  </h2>
-                  <p className="text-xs text-muted-foreground">
-                    {isHost
-                      ? `All ${totalCount} ${totalCount === 1 ? 'person has' : 'people have'} shared their moods and vetoes. Ready to reveal.`
-                      : `Waiting for ${hostParticipant?.nickname ?? 'the host'} to reveal your Top 3 movies...`}
-                  </p>
-                </div>
-              </div>
-
-              {revealError && (
-                <div
-                  role="alert"
-                  className="flex items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
-                >
-                  <AlertCircle className="size-4 shrink-0" />
-                  <span>{revealError}</span>
-                </div>
-              )}
-
-              {isHost && (
-                <Button
-                  type="button"
-                  size="lg"
-                  disabled={isRevealing || isLeaving}
-                  onClick={() => void onRevealMovies(false)}
-                  className="min-h-[44px] w-full font-semibold"
-                >
-                  <Sparkles className="size-4" />
-                  {revealError ? 'Retry reveal' : 'Reveal our movies'}
-                </Button>
-              )}
-            </CardContent>
-          </Card>
-        ))
-      )}
-
-      {currentParticipant && (
-        <YourVibeCard
-          lockedInput={currentParticipant.input}
-          isReadOnly={isRevealed}
-          isSubmitting={isSyncingVibe || isLeaving || isRevealing}
-          errorMessage={vibeError}
-          onLockIn={onLockInVibe}
-          onUnlock={onUnlockVibe}
-        />
-      )}
-
-      <Card className="border-white/10 bg-card/85 backdrop-blur-xl">
+      <Card className="order-3 border-white/10 bg-card/85 backdrop-blur-xl lg:order-none">
         <CardHeader className="pb-2">
           <div className="flex items-center justify-between gap-2">
             <CardTitle className="flex items-center gap-2 text-base font-semibold">
@@ -495,6 +372,83 @@ export function LiveLobbyScreen({
           </ul>
         </CardContent>
       </Card>
+      </aside>
+
+      {currentParticipant && (
+        <div className="order-2 lg:col-start-1 lg:row-start-1 lg:order-none">
+          <YourVibeCard
+            lockedInput={currentParticipant.input}
+            isReadOnly={isRevealed}
+            isSubmitting={isSyncingVibe || isLeaving || isRevealing}
+            errorMessage={vibeError}
+            onLockIn={onLockInVibe}
+            onUnlock={onUnlockVibe}
+          />
+        </div>
+      )}
+
+      <div className="order-4 space-y-4 lg:col-start-1 lg:row-start-2 lg:order-none">
+        {isRevealed ? (
+          <MovieRevealSection
+            recommendations={room.recommendations}
+            generation={room.recommendationGeneration}
+            maxGenerations={MAX_RECOMMENDATION_GENERATIONS}
+            isHost={isHost}
+            isRegenerating={isRevealing}
+            errorMessage={revealError}
+            onRegenerate={() => onRevealMovies(true)}
+          />
+        ) : (
+          allLockedIn &&
+          (isRevealing ? (
+            <RevealLoadingCard />
+          ) : (
+            <Card className="border-emerald-500/35 bg-gradient-to-br from-emerald-500/15 via-card/90 to-primary/10 shadow-xl shadow-black/40">
+              <CardContent className="space-y-3 pt-4">
+                <div className="flex items-start gap-3">
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-emerald-400/35 bg-emerald-500/20 text-emerald-300">
+                    <PartyPopper className="size-4" />
+                  </span>
+                  <div className="space-y-0.5">
+                    <h2 className="text-sm font-semibold text-foreground">
+                      Everyone is locked in
+                    </h2>
+                    <p className="text-xs text-muted-foreground">
+                      {isHost
+                        ? `All ${totalCount} ${totalCount === 1 ? 'person has' : 'people have'} shared their moods and vetoes. Ready to reveal.`
+                        : `Waiting for ${hostParticipant?.nickname ?? 'the host'} to reveal your Top 3 movies...`}
+                    </p>
+                  </div>
+                </div>
+
+                {revealError && (
+                  <div
+                    role="alert"
+                    className="flex items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+                  >
+                    <AlertCircle className="size-4 shrink-0" />
+                    <span>{revealError}</span>
+                  </div>
+                )}
+
+                {isHost && (
+                  <Button
+                    type="button"
+                    size="lg"
+                    disabled={isRevealing || isLeaving}
+                    onClick={() => void onRevealMovies(false)}
+                    className="min-h-[44px] w-full font-semibold"
+                  >
+                    <Sparkles className="size-4" />
+                    {revealError ? 'Retry reveal' : 'Reveal our movies'}
+                  </Button>
+                )}
+              </CardContent>
+            </Card>
+          ))
+        )}
+      </div>
+      </div>
     </div>
   )
 }

@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import {
   ArrowRight,
-  Clapperboard,
+  Ban,
+  CheckCircle2,
   Heart,
   Home,
   Loader2,
@@ -114,39 +115,75 @@ export function HomeSetupScreen({
   }
 
   return (
-    <div className="space-y-6">
-      <header className="space-y-3 pt-2 text-center">
-        <div className="inline-flex items-center gap-2.5 rounded-full border border-white/10 bg-white/5 px-3.5 py-1.5 backdrop-blur-md">
-          <span className="flex size-7 items-center justify-center rounded-full bg-primary/15 text-primary ring-1 ring-primary/30">
-            <Clapperboard className="size-4" />
-          </span>
-          <span className="text-base font-semibold tracking-tight text-foreground">
-            WeFlix
-          </span>
+    <div className="grid gap-8 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-center lg:gap-12">
+      <section className="space-y-6 pt-2 lg:py-8">
+        <div className="space-y-4">
           <Badge
-            variant="secondary"
+            variant="outline"
             className={cn(
-              'text-[10px] tracking-wider',
+              'gap-1.5 px-2.5 py-1 text-xs',
               isRealtimeMode
-                ? 'uppercase'
-                : 'border border-white/10 bg-white/5 text-muted-foreground',
+                ? 'border-emerald-500/30 bg-emerald-500/8 text-emerald-300'
+                : 'border-white/10 bg-white/5 text-muted-foreground',
             )}
           >
-            {isRealtimeMode ? 'Live' : 'Local demo mode'}
+            {isRealtimeMode && (
+              <span className="size-1.5 animate-pulse rounded-full bg-emerald-400" />
+            )}
+            {isRealtimeMode ? 'Live rooms' : 'Local demo mode'}
           </Badge>
+          <div className="max-w-2xl space-y-3">
+            <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl lg:text-5xl lg:leading-[1.08]">
+              Pick one movie.
+              <br className="hidden sm:block" /> Zero debate.
+            </h1>
+            <p className="max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
+              End group movie night arguments in minutes — no accounts or sign-ups required.
+            </p>
+          </div>
         </div>
 
-        <div className="space-y-1.5">
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-            Pick one movie. Zero debate.
-          </h1>
-          <p className="mx-auto max-w-sm text-sm text-muted-foreground">
-            End group movie night arguments in minutes — no accounts or sign-ups required.
-          </p>
-        </div>
-      </header>
+        <ol className="grid gap-3 sm:grid-cols-3 lg:grid-cols-1 lg:gap-2.5" aria-label="How WeFlix works">
+          {[
+            'Create a room and choose your group vibe',
+            'Share the 4-character code or invite link',
+            'Everyone shares moods and vetoes before the reveal',
+          ].map((step, index) => (
+            <li
+              key={step}
+              className="flex items-start gap-3 rounded-xl border border-white/8 bg-white/[0.03] p-3"
+            >
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-full border border-primary/30 bg-primary/10 text-xs font-semibold text-primary">
+                {index + 1}
+              </span>
+              <span className="pt-0.5 text-sm leading-relaxed text-foreground/85">
+                {step}
+              </span>
+            </li>
+          ))}
+        </ol>
 
-      <Card className="border-white/10 bg-card/85 shadow-2xl shadow-black/40 backdrop-blur-xl">
+        <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted-foreground">
+          <li className="inline-flex items-center gap-2">
+            <CheckCircle2 className="size-4 text-emerald-400" />
+            No account required
+          </li>
+          <li className="inline-flex items-center gap-2">
+            <Ticket className="size-4 text-primary" />
+            Four-character room code
+          </li>
+          <li className="inline-flex items-center gap-2">
+            <Ban className="size-4 text-amber-300" />
+            Vetoes respected
+          </li>
+        </ul>
+      </section>
+
+      <section
+        aria-label="Create or join a movie room"
+        className="space-y-5 rounded-3xl border border-white/10 bg-white/[0.035] p-4 shadow-2xl shadow-black/35 backdrop-blur-xl sm:p-6 lg:p-7"
+      >
+      <Card className="border-white/10 bg-card/85 shadow-xl shadow-black/30 backdrop-blur-xl">
         <CardHeader className="pb-1">
           <div className="flex items-center justify-between gap-2">
             <CardTitle className="text-base font-semibold">Start a Movie Room</CardTitle>
@@ -353,6 +390,7 @@ export function HomeSetupScreen({
           </form>
         </CardContent>
       </Card>
+      </section>
     </div>
   )
 }

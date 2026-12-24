@@ -93,7 +93,7 @@ function MoviePoster({
         role="img"
         aria-label={altText}
         className={cn(
-          'flex h-30 w-20 shrink-0 flex-col items-center justify-center gap-1.5 rounded-xl border px-2 text-center sm:h-34 sm:w-24',
+          'flex aspect-[2/3] w-24 shrink-0 flex-col items-center justify-center gap-1.5 rounded-xl border px-2 text-center sm:w-28 lg:w-24',
           isTopPick
             ? 'border-amber-400/35 bg-amber-500/10 text-amber-200'
             : 'border-white/10 bg-background/70 text-muted-foreground',
@@ -114,7 +114,7 @@ function MoviePoster({
       loading="lazy"
       onError={() => setImgFailed(true)}
       className={cn(
-        'h-30 w-20 shrink-0 rounded-xl border object-cover shadow-md sm:h-34 sm:w-24',
+        'aspect-[2/3] w-24 shrink-0 rounded-xl border object-cover shadow-md sm:w-28 lg:w-24',
         isTopPick ? 'border-amber-400/40' : 'border-white/10',
       )}
     />
@@ -146,16 +146,16 @@ export function MovieRevealSection({
     isHost && !isRegenerating && generation < maxGenerations
 
   return (
-    <section aria-label="Top 3 movie recommendations" className="space-y-4">
+    <section aria-label="Top 3 movie recommendations" className="space-y-5">
       <div className="flex items-center justify-between gap-2">
         <div className="space-y-0.5">
           <div className="flex items-center gap-2">
             <Sparkles className="size-4 text-amber-400" />
-            <h2 className="text-base font-semibold tracking-tight text-foreground">
+            <h2 className="text-lg font-semibold tracking-tight text-foreground sm:text-xl">
               Your Top 3 Picks
             </h2>
           </div>
-          <p className="text-xs text-muted-foreground">
+          <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
             {isDemoSet
               ? 'Demo picks matched to your room vibes and vetoes.'
               : 'Verified real movies tailored to every mood and veto.'}
@@ -203,7 +203,7 @@ export function MovieRevealSection({
         </div>
       )}
 
-      <div className="space-y-3">
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         {recommendations.map((movie) => {
           const isTopPick = movie.rank === 1
           const runtimeText = formatRuntime(movie.runtimeMinutes)
@@ -212,10 +212,11 @@ export function MovieRevealSection({
             <Card
               key={movie.id}
               className={cn(
-                'relative overflow-hidden transition-all',
+                'relative min-w-0 overflow-hidden transition-all hover:-translate-y-0.5 hover:shadow-xl',
                 isTopPick
                   ? 'border-amber-400/45 bg-gradient-to-b from-amber-500/12 via-card/95 to-card shadow-2xl shadow-black/55'
                   : 'border-white/10 bg-card/90 shadow-lg shadow-black/35',
+                isTopPick && 'md:col-span-2 lg:col-span-1',
               )}
             >
               {isTopPick && (
@@ -257,7 +258,7 @@ export function MovieRevealSection({
 
                   <div className="min-w-0 flex-1 space-y-2">
                     <div>
-                      <CardTitle className="text-base font-semibold leading-snug text-foreground">
+                      <CardTitle className="text-lg font-semibold leading-snug text-foreground">
                         {movie.title}
                       </CardTitle>
 
@@ -294,7 +295,7 @@ export function MovieRevealSection({
                   </div>
                 </div>
 
-                <CardDescription className="rounded-xl border border-white/8 bg-background/45 px-3 py-2 text-xs leading-relaxed text-foreground/90">
+                <CardDescription className="rounded-xl border border-white/8 bg-background/45 px-3 py-3 text-sm leading-relaxed text-foreground/90">
                   {movie.whyItFits}
                 </CardDescription>
               </CardContent>
@@ -332,10 +333,6 @@ export function MovieRevealSection({
             Want a fresh trio? Ask the host to regenerate picks.
           </p>
         )}
-
-        <p className="text-center text-[11px] text-muted-foreground/75">
-          This product uses the TMDB API but is not endorsed or certified by TMDB.
-        </p>
       </div>
     </section>
   )
