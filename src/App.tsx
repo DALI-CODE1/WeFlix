@@ -1,9 +1,14 @@
 import { useEffect, useState } from 'react'
-import { Clapperboard, Loader2, LogOut } from 'lucide-react'
+import { Loader2, LogOut } from 'lucide-react'
+import { WeFlixLogo } from '@/components/WeFlixLogo'
+import { ArcIntroScreen } from '@/features/onboarding/ArcIntroScreen'
+import { GuestWizardScreen } from '@/features/onboarding/GuestWizardScreen'
+import { HostWizardScreen } from '@/features/onboarding/HostWizardScreen'
+import { IntroSplash } from '@/features/onboarding/IntroSplash'
+import { RoleChoiceScreen } from '@/features/onboarding/RoleChoiceScreen'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { GROUP_VIBE_MAP } from '@/features/room/constants'
-import { HomeSetupScreen } from '@/features/room/HomeSetupScreen'
 import { LiveLobbyScreen } from '@/features/room/LiveLobbyScreen'
 import {
   createRoom,
@@ -50,10 +55,26 @@ interface ActiveSessionState {
   participantId: string
 }
 
+const ONBOARDING_SEEN_KEY = 'weflix:onboarding-seen'
+
+function hasSeenOnboarding(): boolean {
+  try {
+    return window.localStorage.getItem(ONBOARDING_SEEN_KEY) === 'true'
+  } catch {
+    return false
+  }
+}
+
 export function App() {
-  const [inviteParams] = useState(() => readInviteParams())
+  const [inviteParams, setInviteParams] = useState(() => readInviteParams())
   const [session, setSession] = useState<ActiveSessionState | null>(null)
   const [isRestoring, setIsRestoring] = useState(true)
+  const [showSplash, setShowSplash] = useState(false)
+  const [splashWithSound, setSplashWithSound] = useState(false)
+  const [showArcIntro, setShowArcIntro] = useState(false)
+  const [entryView, setEntryView] = useState<'role' | 'host' | 'guest'>(() =>
+    inviteParams.roomCode.length === 4 ? 'guest' : 'role',
+  )
   const [isSyncingVibe, setIsSyncingVibe] = useState(false)
   const [isRevealing, setIsRevealing] = useState(false)
   const [isLeaving, setIsLeaving] = useState(false)
@@ -70,6 +91,8 @@ export function App() {
       if (restored) {
         updateUrlRoomParam(restored.room.code, restored.room.vibe)
         setSession(restored)
+      } else if (!inviteParams.roomCode && !hasSeenOnboarding()) {
+        setShowSplash(true)
       }
       setIsRestoring(false)
     }
@@ -230,6 +253,8 @@ export function App() {
     }
 
     updateUrlRoomParam(null)
+    setInviteParams({ roomCode: '', vibe: undefined })
+    setEntryView('role')
     setSession(null)
   }
 
@@ -250,8 +275,28 @@ export function App() {
     setSession({ ...session, room: result.data })
   }
 
+  const finishOnboarding = () => {
+    try {
+      window.localStorage.setItem(ONBOARDING_SEEN_KEY, 'true')
+    } catch {
+      // Ignore storage quota errors.
+    }
+    setShowSplash(false)
+    setShowArcIntro(false)
+  }
+
   return (
     <div className="relative flex min-h-dvh flex-col overflow-x-hidden bg-background text-foreground">
+      {showSplash && (
+        <IntroSplash
+          withSound={splashWithSound}
+          onComplete={() => {
+            setShowSplash(false)
+            setSplashWithSound(false)
+            setShowArcIntro(true)
+          }}
+        />
+      )}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 overflow-hidden"
@@ -264,15 +309,10 @@ export function App() {
         <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
           <a
             href="/"
-            className="flex min-h-11 items-center gap-2.5 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex min-h-11 items-center rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
             aria-label="WeFlix home"
           >
-            <span className="flex size-8 items-center justify-center rounded-xl bg-primary/15 text-primary ring-1 ring-primary/30">
-              <Clapperboard className="size-4" />
-            </span>
-            <span className="text-base font-semibold tracking-tight text-foreground">
-              WeFlix
-            </span>
+            <WeFlixLogo variant="full" size="sm" />
           </a>
 
           <div className="flex flex-wrap items-center justify-end gap-2">
@@ -328,9 +368,7 @@ export function App() {
       <main className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col px-4 py-8 sm:px-6 sm:py-10 lg:px-8 lg:py-12">
         {isRestoring ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 py-16 text-center">
-            <span className="flex size-11 items-center justify-center rounded-2xl bg-primary/15 text-primary ring-1 ring-primary/30">
-              <Clapperboard className="size-5" />
-            </span>
+            <WeFlixLogo variant="icon" size="lg" />
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <Loader2 className="size-4 animate-spin text-primary" />
               Loading your room...
@@ -351,12 +389,36 @@ export function App() {
             onRevealMovies={handleRevealMovies}
             isSyncingVibe={isSyncingVibe}
           />
+        ) : showArcIntro ? (
+          <ArcIntroScreen
+            onContinue={finishOnboarding}
+            onSkip={finishOnboarding}
+            onReplayWithSound={() => {
+              setSplashWithSound(true)
+              setShowSplash(true)
+            }}
+          />
+        ) : entryView === 'role' ? (
+          <RoleChoiceScreen
+            isRealtimeMode={isSupabaseConfigured}
+            onSelectHost={() => setEntryView('host')}
+            onSelectGuest={() => setEntryView('guest')}
+            onBackToIntro={() => setShowArcIntro(true)}
+            onReplayIntro={() => {
+              setSplashWithSound(false)
+              setShowSplash(true)
+            }}
+          />
+        ) : entryView === 'host' ? (
+          <HostWizardScreen
+            onBackToRoleChoice={() => setEntryView('role')}
+            onCreateRoom={handleCreateRoom}
+          />
         ) : (
-          <HomeSetupScreen
+          <GuestWizardScreen
             initialRoomCode={inviteParams.roomCode}
             initialInviteVibe={inviteParams.vibe}
-            isRealtimeMode={isSupabaseConfigured}
-            onCreateRoom={handleCreateRoom}
+            onBackToRoleChoice={() => setEntryView('role')}
             onJoinRoom={handleJoinRoom}
           />
         )}
