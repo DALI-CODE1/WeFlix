@@ -30,7 +30,10 @@ import {
   MovieRevealSection,
   RevealLoadingCard,
 } from '@/features/room/MovieRevealSection'
-import { getLobbyMascotQuip } from '@/features/room/mascot-quips'
+import {
+  getLobbyMascotQuip,
+  getMovieMascotQuip,
+} from '@/features/room/mascot-quips'
 import {
   RoomMascot,
   type MascotReaction,
@@ -308,6 +311,32 @@ export function LiveLobbyScreen({
       message: `${lockedCount} of ${totalCount} locked in…`,
     }
   })()
+  const mascotState: RoomMascotState = isRevealing
+    ? 'working'
+    : isCelebratingReveal
+      ? 'celebrating'
+      : revealError
+        ? 'sleeping'
+        : draftReaction?.state ??
+          (isRevealed ? 'watching' : groupMascotStatus.state)
+  const mascotMessage =
+    isRevealing
+      ? "Working through everyone's picks…"
+      : isCelebratingReveal
+        ? room.recommendationGeneration > 1
+          ? 'Fresh Top 3 ready — enjoy the show!'
+          : 'Ta-da! Here are your Top 3 picks!'
+        : revealError
+          ? groupMascotStatus.message
+          : draftReaction?.message ??
+            (isRevealed
+              ? getMovieMascotQuip(room.recommendations)
+              : `${groupMascotStatus.message} ${lobbyQuip}`)
+  const mascotReaction = isRevealing
+    ? null
+    : isCelebratingReveal
+      ? 'celebrate'
+      : draftReaction?.reaction ?? null
 
   useEffect(() => {
     if (!copied) return undefined
@@ -332,6 +361,16 @@ export function LiveLobbyScreen({
 
   return (
     <div className="space-y-5">
+      {isDesktop && (
+        <RoomMascot
+          state={mascotState}
+          reaction={mascotReaction}
+          message={mascotMessage}
+          roamAcrossViewport
+          onWake={resetSleepTimer}
+        />
+      )}
+
       <LobbyStepper
         participantCount={totalCount}
         isCurrentUserLocked={Boolean(currentParticipant?.input)}
@@ -587,51 +626,37 @@ export function LiveLobbyScreen({
       )}
 
       <div className="order-2 space-y-4 lg:col-start-1 lg:row-start-2 lg:order-none">
-        {isCelebratingReveal ? (
-          <div className="relative">
-            <RoomMascot
-              state="celebrating"
-              reaction="celebrate"
-              compact={!isDesktop}
-              message={
-                room.recommendationGeneration > 1
-                  ? 'Fresh Top 3 ready — enjoy the show!'
-                  : 'Ta-da! Here are your Top 3 picks!'
-              }
+        {isRevealed ? (
+          <>
+            {!isDesktop && (
+              <RoomMascot
+                state={mascotState}
+                reaction={mascotReaction}
+                message={mascotMessage}
+                compact
+              />
+            )}
+            <MovieRevealSection
+              recommendations={room.recommendations}
+              generation={room.recommendationGeneration}
+              maxGenerations={MAX_RECOMMENDATION_GENERATIONS}
+              isHost={isHost}
+              isRegenerating={isRevealing}
+              errorMessage={revealError}
+              onRegenerate={() => onRevealMovies(true)}
             />
-          </div>
-        ) : isRevealed ? (
-          <MovieRevealSection
-            recommendations={room.recommendations}
-            generation={room.recommendationGeneration}
-            maxGenerations={MAX_RECOMMENDATION_GENERATIONS}
-            isHost={isHost}
-            isRegenerating={isRevealing}
-            errorMessage={revealError}
-            onRegenerate={() => onRevealMovies(true)}
-          />
+          </>
         ) : (
           <>
-            <div className="relative">
+            {!isDesktop && (
               <RoomMascot
-                state={
-                  isRevealing
-                    ? 'working'
-                    : draftReaction?.state ?? groupMascotStatus.state
-                }
-                reaction={isRevealing ? null : draftReaction?.reaction ?? null}
-                compact={!isDesktop}
+                state={mascotState}
+                reaction={mascotReaction}
+                compact
                 onWake={resetSleepTimer}
-                message={
-                  draftReaction?.message ??
-                  (isRevealing
-                    ? "Working through everyone's picks…"
-                    : revealError
-                      ? groupMascotStatus.message
-                      : `${groupMascotStatus.message} ${lobbyQuip}`)
-                }
+                message={mascotMessage}
               />
-            </div>
+            )}
 
             {allLockedIn &&
               (isRevealing ? (

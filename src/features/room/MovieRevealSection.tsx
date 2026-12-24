@@ -18,8 +18,6 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
-import { RoomMascot } from '@/features/room/RoomMascot'
-import { getMovieMascotQuip } from '@/features/room/mascot-quips'
 import { cn } from '@/lib/utils'
 import type { MovieRecommendation } from '@/types/room'
 
@@ -147,51 +145,34 @@ export function MovieRevealSection({
 
   return (
     <section aria-label="Top 3 movie recommendations" className="space-y-5">
-      <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-        <div className="flex min-w-0 items-start justify-between gap-3">
-          <div className="min-w-0 space-y-0.5">
-            <div className="flex items-center gap-2">
-              <Sparkles className="size-4 shrink-0 text-amber-400" />
-              <h2 className="text-lg font-semibold tracking-tight text-foreground sm:text-xl">
-                Your Top 3 Picks
-              </h2>
-            </div>
-            <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-              {isDemoSet
-                ? 'Demo picks matched to your room vibes and vetoes.'
-                : 'Verified real movies tailored to every mood and veto.'}
-            </p>
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
+        <div className="space-y-0.5">
+          <div className="flex items-center gap-2">
+            <Sparkles className="size-4 shrink-0 text-amber-400" />
+            <h2 className="text-lg font-semibold tracking-tight text-foreground sm:text-xl">
+              Your Top 3 Picks
+            </h2>
           </div>
-
-          <div className="flex shrink-0 items-center gap-1.5">
-            {isDemoSet && (
-              <Badge
-                variant="outline"
-                className="border-amber-500/35 bg-amber-500/10 text-[10px] text-amber-200"
-              >
-                Demo mode
-              </Badge>
-            )}
-            <Badge variant="secondary" className="font-mono text-[11px]">
-              Pick #{generation}
-            </Badge>
-          </div>
+          <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+            {isDemoSet
+              ? 'Demo picks matched to your room vibes and vetoes.'
+              : 'Verified real movies tailored to every mood and veto.'}
+          </p>
         </div>
 
-        <RoomMascot
-          state={
-            errorMessage ? 'sleeping' : isRegenerating ? 'working' : 'watching'
-          }
-          compact
-          message={
-            errorMessage
-              ? 'Oops — hit a snag. Try again when ready.'
-              : isRegenerating
-                ? 'Working through a fresh trio…'
-                : getMovieMascotQuip(recommendations)
-          }
-          className="min-w-0"
-        />
+        <div className="flex items-center gap-1.5">
+          {isDemoSet && (
+            <Badge
+              variant="outline"
+              className="border-amber-500/35 bg-amber-500/10 text-[10px] text-amber-200"
+            >
+              Demo mode
+            </Badge>
+          )}
+          <Badge variant="secondary" className="font-mono text-[11px]">
+            Pick #{generation}
+          </Badge>
+        </div>
       </div>
 
       {isRegenerating && <RevealLoadingCard isRegenerate />}
